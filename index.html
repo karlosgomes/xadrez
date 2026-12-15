@@ -87,6 +87,8 @@
   footer { max-width: 1200px; margin: 0 auto; padding: 4px 16px 24px; color: var(--muted); font-size: .8rem; }
   footer a { color: inherit; }
   /* escolha da peça na promoção (por cima do tabuleiro) */
+  /* tabuleiro verde e branco (opção «Tabuleiro: Verde | Castanho»; o castanho é o do chessground.brown.css) */
+  #col-tab.verde cg-board { background-color: #eeeed2; background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%208%208%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20width%3D%228%22%20height%3D%228%22%20fill%3D%22%23eeeed2%22/%3E%3Cg%20fill%3D%22%23769656%22%3E%3Crect%20x%3D%221%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%221%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%221%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%221%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3C/g%3E%3C/svg%3E"); }
   #tabuleiro coords { font-size: max(10px, calc(var(--lado, 480px) / 45)); font-weight: 600; }
   #promo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 20; }
   #promo[hidden] { display: none; }
@@ -94,6 +96,7 @@
   #promo .caixa.cg-wrap { width: auto; height: auto; }
   #promo button { width: calc(var(--lado, 480px) / 6); height: calc(var(--lado, 480px) / 6); border: 1px solid var(--line); border-radius: 8px;
                   background: #f0d9b5; cursor: pointer; padding: 0; position: relative; }
+  #col-tab.verde #promo button { background: #eeeed2; }
   #promo button:hover { background: #fb9e07; }
   #promo piece { position: absolute; inset: 6%; width: 88%; height: 88%; background-size: cover; transform: none !important; }
 </style>
@@ -240,6 +243,11 @@
       </div>
     </div>
     <div class="acoes">
+      <div class="seg" style="align-items:center;width:100%">
+        <span class="nota">Tabuleiro:</span>
+        <button class="b" id="b-verde" type="button" aria-pressed="true">Verde</button>
+        <button class="b" id="b-castanho" type="button" aria-pressed="false">Castanho</button>
+      </div>
       <button class="b" id="b-virar" type="button" title="Virar o tabuleiro (v)">⇅ Virar</button>
       <button class="b" id="b-anular" type="button" title="Anular o último lance">↶ Anular lance</button>
       <button class="b" id="b-copiar" type="button" title="Copiar a partida em PGN">📋 Copiar PGN</button>
@@ -248,7 +256,7 @@
   </div>
 </main>
 <footer>
-  Tabuleiro <a href="https://github.com/lichess-org/chessground">chessground</a> e regras <a href="https://github.com/niklasf/chessops">chessops</a>, do Lichess, com licença GPL-3.0 (o código desta página está em <a href="https://github.com/karlosgomes/xadrez">github.com/karlosgomes/xadrez</a>).
+  Tabuleiro <a href="https://github.com/lichess-org/chessground">chessground</a> e regras <a href="https://github.com/niklasf/chessops">chessops</a>, do Lichess, com licença GPL-3.0.
 </footer>
 <script type="module">
 import { Chessground, Chess, normalizeMove, parseFen, makeFen, INITIAL_FEN, makeSan,
@@ -418,6 +426,15 @@ $("pos960").oninput = e => {
   if (bom) escolher("960", n);
 };
 $("b-nova").onclick = novaPartida;
+// cores do tabuleiro (verde por omissão; a escolha fica guardada no navegador)
+function cores(v, guardar) {
+  $("col-tab").classList.toggle("verde", v === "verde");
+  $("b-verde").setAttribute("aria-pressed", v === "verde"); $("b-castanho").setAttribute("aria-pressed", v !== "verde");
+  if (guardar) try { localStorage.setItem("xadrez-cores", v); } catch (e) {}
+}
+$("b-verde").onclick = () => cores("verde", true);
+$("b-castanho").onclick = () => cores("castanho", true);
+try { cores(localStorage.getItem("xadrez-cores") || "verde"); } catch (e) { cores("verde"); }
 $("b-virar").onclick = () => { S.orient = S.orient === "white" ? "black" : "white"; desenhar(); };
 $("b-anular").onclick = () => { J = refazer(J.l.slice(0, -1)); S.ver = null; desenhar(); };
 $("b-ini").onclick = () => { S.ver = 0; desenhar(); };
