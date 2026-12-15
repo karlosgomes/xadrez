@@ -1,4 +1,4 @@
-// Configuração do projeto Firebase «xadrez-esa» (Realtime Database em europe-west1 + autenticação anónima) do jogo online.
+// Configuração do projeto Firebase «xadrez-esa» (Realtime Database em europe-west1 + contas com alcunha e palavra-passe) do jogo online.
 // Estes valores são públicos por natureza: quem protege os dados são as regras (database.rules.json, publicadas na consola).
 export default {
   apiKey: "AIzaSyBNOy5iLTiRZ7cek0U3pAw4_RzNM2bA3yM",
