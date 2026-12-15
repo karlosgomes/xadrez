@@ -80,6 +80,11 @@
   html.escuro .relogio.ativo .tempo { background: var(--hover); color: #170C3A; }
   .relogio.pouco .tempo { color: #fff; background: var(--mau); }
   select.sel { font: 600 .95rem "Jost", system-ui, sans-serif; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  ul.lista-jogos { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; font-size: .92rem; }
+  ul.lista-jogos li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  ul.lista-jogos li:last-child { border-bottom: 0; }
+  ul.lista-jogos .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.lista-jogos button.b { padding: 2px 10px; font-size: .85rem; }
   #on-lista { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
   #on-lista li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
   #on-lista li:last-child { border-bottom: 0; }
@@ -216,10 +221,18 @@
           <select id="ritmo" class="sel" aria-label="Ritmo de jogo (minutos + segundos por lance)"></select>
         </div>
         <p class="nota" id="on-dica">O desafio usa este relógio e o tipo de partida escolhido abaixo.</p>
+        <div id="on-decorrer" hidden>
+          <p class="rotulo" style="margin-top:8px">A decorrer (<span id="on-nj">0</span>)</p>
+          <ul id="on-jogos" class="lista-jogos"></ul>
+        </div>
       </div>
       <div id="on-jogo" hidden>
         <div id="on-jogadores"></div>
         <div id="on-empate" class="nota"></div>
+        <div id="on-ausente" class="pedido" hidden>
+          <span id="on-ausente-txt"></span>
+          <div class="seg"><button class="b" id="b-reclamar" type="button">Reclamar vitória</button><button class="b" id="b-empate-aus" type="button">Terminar em empate</button></div>
+        </div>
         <div class="seg" style="margin-top:6px">
           <button class="b" id="b-empate" type="button">½ Propor empate</button>
           <button class="b" id="b-desistir" type="button">🏳 Desistir</button>
@@ -343,7 +356,7 @@ const cg = Chessground($("tabuleiro"), {
 
 function desenhar() {
   const fimOn = S.on && S.on.d && S.on.d.fim;
-  const n = S.ver ?? J.l.length, pos = J.P[n], aJogar = S.ver === null && !J.fim && !fimOn && (!S.on || (S.on.d && pos.turn === S.on.cor));
+  const n = S.ver ?? J.l.length, pos = J.P[n], aJogar = S.ver === null && !J.fim && !fimOn && (!S.on || (S.on.d && !S.on.ve && pos.turn === S.on.cor));
   const ult = n > 0 ? parseUci(J.l[n - 1]) : null;
   cg.set({
     fen: makeFen(pos.toSetup()), orientation: S.orient, turnColor: pos.turn,
@@ -356,11 +369,12 @@ function desenhar() {
   e.classList.toggle("fim", !!(J.fim || fimOn));
   vez.style.background = pos.turn === "white" ? "#fff" : "#222";
   $("estado-txt").textContent = fimOn && S.ver === null ? fimOn.txt : J.fim && S.ver === null ? J.fim.txt
+    : S.on && S.on.d && S.on.ve ? `Jogam as ${NOMES[pos.turn]} (${S.on.d[pos.turn === "white" ? "brancas" : "pretas"].nome})` + (pos.isCheck() ? " — xeque!" : ".")
     : S.on && S.on.d ? (pos.turn === S.on.cor ? "É a tua vez" : `Vez de ${S.on.d[pos.turn === "white" ? "brancas" : "pretas"].nome}`) + (pos.isCheck() ? " — xeque!" : ".")
     : `Jogam as ${NOMES[pos.turn]}` + (pos.isCheck() ? " — xeque!" : ".");
   let aviso = S.v === "960" ? `Chess960, posição n.º ${S.n}.` : "Xadrez clássico.";
   if (S.ver !== null) aviso = (S.ver === 0 ? "A rever: posição inicial." : `A rever: posição depois de ${Math.ceil(S.ver / 2)}.${S.ver % 2 ? "" : ".."} ${sanPT(J.SAN[S.ver - 1])}.`) + " ⏭ volta ao jogo.";
-  else if (S.on) aviso = "Partida online · " + aviso;
+  else if (S.on) aviso = (S.on.ve ? "A ver uma partida online · " : "Partida online · ") + aviso;
   else if (ESC.v !== S.v || (ESC.v === "960" && ESC.n !== S.n)) aviso += " A escolha nova vale para a próxima partida: carrega em «Nova partida».";
   $("aviso").textContent = aviso;
   // lista de lances
@@ -523,6 +537,9 @@ $("ritmo").onchange = () => { try { localStorage.setItem("xadrez-ritmo", $("ritm
 const ritmoEscolhido = () => { const v = RITMOS[+$("ritmo").value][0]; return v ? { min: v[0], inc: v[1] } : null; };
 let OFF = 0;   // diferença entre o relógio do servidor e o deste computador (.info/serverTimeOffset)
 const agora = () => Date.now() + OFF;
+let JOGOS = {}, AUSENTE = {};   // partidas a decorrer (aDecorrer) e desde quando cada adversário está desligado
+const ESPERA_AUSENTE = 60000;     // ao fim de 1 minuto desligado, o outro pode reclamar a vitória
+const VIDA_PARTIDA = 7 * 24 * 3600 * 1000;   // partidas com mais de 7 dias apagam-se (pelos próprios jogadores, ao entrar)
 let FB = null, EU = null, NOME = "", ONLINE = {}, PEDIDOS = {}, ENVIADO = null, desligar = [];
 const EMU = new URLSearchParams(location.search).has("emulador");
 const CFG = EMU ? { apiKey: "demo-chave", projectId: "demo-xadrez", databaseURL: "https://demo-xadrez-default-rtdb.firebaseio.com" } : FB_CONFIG;
@@ -538,7 +555,7 @@ async function ligarFirebase() {
 const nomeValido = s => /^[\p{L}\p{N} _.-]{2,16}$/u.test(s) && s.trim().length >= 2;
 const msg = t => { $("on-msg").textContent = t; };
 const ouvir = (caminho, f) => { const u = FB.m.onValue(FB.r(caminho), f); desligar.push(u); return u; };   // devolve a função que deixa de ouvir
-const estadoEu = () => S.on && S.on.d && !S.on.d.fim ? "a jogar" : "livre";
+const estadoEu = () => S.on && S.on.d && !S.on.d.fim && !S.on.ve ? "a jogar" : "livre";
 function publicarEstado() { if (FB && EU) FB.m.update(FB.r("online/" + EU), { estado: estadoEu() }).catch(() => {}); }
 
 async function entrar(nome) {
@@ -556,7 +573,15 @@ async function entrar(nome) {
     if (s.val() !== true) return;
     m.onDisconnect(eu).remove().then(() => m.set(eu, { nome: NOME, estado: estadoEu(), desde: m.serverTimestamp() }));
   });
-  ouvir("online", s => { ONLINE = s.val() || {}; desenharOnline(); });
+  ouvir("online", s => {
+    ONLINE = s.val() || {};
+    for (const u of Object.keys(AUSENTE)) if (ONLINE[u]) delete AUSENTE[u];
+    const d = S.on && S.on.d;
+    if (d) for (const p of [d.brancas, d.pretas]) if (p.uid !== EU && !ONLINE[p.uid] && !AUSENTE[p.uid]) AUSENTE[p.uid] = agora();
+    desenharOnline();
+  });
+  ouvir("aDecorrer", s => { JOGOS = s.val() || {}; desenharOnline(); });
+  limparAntigas();
   ouvir("desafios/" + EU, s => { PEDIDOS = s.val() || {}; desenharOnline(); });
   ouvir(".info/serverTimeOffset", s => { OFF = s.val() || 0; });
   $("on-eu").textContent = NOME;
@@ -601,6 +626,10 @@ async function aceitar(de) {
     // relógio: tempos que restam (ms) a cada um e o instante do último lance; o das brancas começa a contar quando a partida começa
     ...(d.ritmo ? { relogio: { min: d.ritmo.min, inc: d.ritmo.inc } } : {}),
     jogo: d.ritmo ? { n: 0, l: "-", w: d.ritmo.min * 60000, b: d.ritmo.min * 60000, t: m.serverTimestamp() } : { n: 0, l: "-" } });
+  await Promise.all([
+    m.set(r("aDecorrer/" + gid), { brancas: euBrancas ? NOME : d.nome, pretas: euBrancas ? d.nome : NOME, bu: euBrancas ? EU : de, pu: euBrancas ? de : EU, tipo: d.tipo === "960" ? "960" : "classico",
+      pos: Number.isInteger(d.pos) ? d.pos : 518, ritmo: d.ritmo || null, criada: m.serverTimestamp() }),
+    m.set(r(`meus/${EU}/${gid}`), true), m.set(r(`meus/${de}/${gid}`), true)]).catch(e => console.error(e));
   await m.update(r(`desafios/${EU}/${de}`), { partida: gid });
   // recusa os outros desafios pendentes
   for (const k of Object.keys(PEDIDOS)) if (k !== de) m.remove(r(`desafios/${EU}/${k}`));
@@ -615,13 +644,19 @@ const lancesDe = d => (d && d.jogo && d.jogo.l || "").split(".").filter(x => x &
 function abrirPartida(gid) {
   S.on = { gid, cor: null, d: null }; S.ver = null;
   S.on.parar = ouvir("partidas/" + gid, s => {
-    const d = s.val(); if (!d || !S.on || S.on.gid !== gid) return;
+    const d = s.val();
+    if (!d) { if (S.on && S.on.gid === gid && !S.on.d) { voltarSala(); aviso("Esta partida já não existe."); } return; }
+    if (!S.on || S.on.gid !== gid) return;
     const antes = S.on.d;
-    S.on.d = d; S.on.cor = d.brancas.uid === EU ? "white" : "black";
-    if (!antes) S.orient = S.on.cor;
+    S.on.d = d;
+    S.on.ve = d.brancas.uid !== EU && d.pretas.uid !== EU;          // espectador: só vê
+    S.on.cor = S.on.ve ? null : d.brancas.uid === EU ? "white" : "black";
+    if (!antes) S.orient = S.on.cor || "white";
+    if (!S.on.ve) for (const p of [d.brancas, d.pretas]) if (p.uid !== EU && !ONLINE[p.uid] && !AUSENTE[p.uid]) AUSENTE[p.uid] = agora();
+    if (d.fim && !S.on.ve && JOGOS[gid]) FB.m.remove(FB.r("aDecorrer/" + gid)).catch(() => {});   // acabou: sai da lista «A decorrer»
     S.v = d.tipo; S.n = d.pos;
     J = refazer(lancesDe(d));
-    if (J.fim && !d.fim) fimOnline(gid, { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
+    if (J.fim && !d.fim && !S.on.ve) fimOnline(gid, { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
     if (!antes || !!antes.fim !== !!d.fim) publicarEstado();
     desenhar();
   });
@@ -683,7 +718,7 @@ function desenharRelogios() {
 }
 // o tempo de quem tem a vez acabou: perde (ou empata, se o outro não tiver material para dar mate)
 function bandeira() {
-  const d = S.on && S.on.d; if (!d || d.fim || S.on.bandeira) return;
+  const d = S.on && S.on.d; if (!d || d.fim || S.on.bandeira || S.on.ve) return;
   const T = tempos(); if (!T || T[T.vez] > 0) return;
   S.on.bandeira = true;
   const perde = T.vez === "w" ? "white" : "black", ganha = perde === "white" ? "black" : "white";
@@ -693,7 +728,7 @@ function bandeira() {
     : { r: ganha === "white" ? "1-0" : "0-1", txt: `Acabou o tempo de ${nome}: ganham as ${NOMES[ganha]}.` };
   fimOnline(S.on.gid, f).catch(() => {});
 }
-setInterval(() => { if (S.on && S.on.d) { desenharRelogios(); bandeira(); } }, 100);
+setInterval(() => { if (S.on && S.on.d) { desenharRelogios(); bandeira(); desenharAusencia(); } }, 100);
 
 const fimOnline = (gid, f) => FB.m.set(FB.r(`partidas/${gid}/fim`), { ...f, t: FB.m.serverTimestamp() });
 function desistir() {
@@ -704,7 +739,7 @@ function desistir() {
   fimOnline(S.on.gid, { r: outra === "white" ? "1-0" : "0-1", txt: `${NOME} desistiu: ganham as ${NOMES[outra]}.` });
 }
 function voltarSala() {
-  S.on.parar();
+  if (S.on.parar) S.on.parar();
   S.on = null; S.ver = null; S.orient = "white";
   S.v = ESC.v; S.n = ESC.n; J = refazer([]);
   publicarEstado(); desenhar();
@@ -727,16 +762,18 @@ window.desenharOnline = function () {
     for (const [k, cor] of [["brancas", "#fff"], ["pretas", "#222"]]) {
       const p = d[k], eu = p.uid === EU, on = !!ONLINE[p.uid];
       J2.append(el("div", {}, el("span", { className: "peca", style: `background:${cor}` }), el("span", { textContent: p.nome + (eu ? " (tu)" : "") }),
-        eu ? "" : el("span", { className: "nota", textContent: on ? " · ligado" : " · desligado" })));
+        eu ? "" : el("span", { className: "nota", textContent: on ? " · com ligação" : " · sem ligação" })));
     }
     const emp = $("on-empate"); emp.innerHTML = "";
     if (!d.fim && d.empate === EU) emp.append("Propuseste empate. À espera da resposta…");
     else if (!d.fim && d.empate) emp.append(`${d[d.brancas.uid === d.empate ? "brancas" : "pretas"].nome} propõe empate. `,
       botao("Aceitar", () => fimOnline(S.on.gid, { r: "1/2-1/2", txt: "Empate por acordo." })), " ",
       botao("Recusar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/empate`), null)));
-    $("b-empate").hidden = $("b-desistir").hidden = !!d.fim;
+    $("b-empate").hidden = $("b-desistir").hidden = !!d.fim || S.on.ve;
     $("b-empate").disabled = !!d.empate;
-    $("b-sala").hidden = !d.fim;
+    $("b-sala").hidden = !d.fim && !S.on.ve;
+    $("b-sala").textContent = S.on.ve ? "Deixar de ver" : "Voltar à sala";
+    desenharAusencia();
     return;
   }
   // sala: pedidos recebidos, o desafio enviado e quem está online
@@ -757,7 +794,49 @@ window.desenharOnline = function () {
     L.append(el("li", {}, el("span", { className: "ponto" + (ocupado ? " ocupado" : "") }), el("span", { className: "nome", textContent: o.nome }),
       ocupado ? el("span", { className: "nota", textContent: "a jogar" }) : botao("Desafiar", () => desafiar(u), !!ENVIADO)));
   }
+  // partidas a decorrer (para ver; as minhas não aparecem)
+  const G = $("on-jogos"); G.innerHTML = "";
+  const jogos = Object.entries(JOGOS).filter(([g, j]) => j && j.brancas && j.bu !== EU && j.pu !== EU);
+  $("on-decorrer").hidden = !jogos.length; $("on-nj").textContent = jogos.length;
+  for (const [g, j] of jogos) G.append(el("li", {}, el("span", { className: "nome", textContent: `${j.brancas} × ${j.pretas}` }),
+    el("span", { className: "nota", textContent: (j.tipo === "960" ? "960 · " : "") + nomeRitmo(j.ritmo) }), botao("Ver", () => abrirPartida(g))));
 };
+// adversário desligado: ao fim de 1 minuto pode-se reclamar a vitória (ou terminar em empate)
+function desenharAusencia() {
+  const d = S.on && S.on.d, caixa = $("on-ausente");
+  const outro = d && !S.on.ve && !d.fim ? (d.brancas.uid === EU ? d.pretas : d.brancas) : null;
+  const desde = outro && !ONLINE[outro.uid] ? AUSENTE[outro.uid] : null;
+  caixa.hidden = !desde;
+  if (!desde) return;
+  const passou = agora() - desde, pode = passou >= ESPERA_AUSENTE;
+  const ms = x => { const t = Math.max(0, Math.round(x / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+  $("on-ausente-txt").textContent = pode ? `${outro.nome} saiu da partida há ${ms(passou)}. Podes reclamar a vitória ou terminar em empate.`
+    : `${outro.nome} perdeu a ligação há ${ms(passou)}. Se não voltar em ${ms(ESPERA_AUSENTE - passou)}, podes reclamar a vitória.`;
+  $("b-reclamar").disabled = $("b-empate-aus").disabled = !pode;
+  S.on.outro = outro;
+}
+$("b-reclamar").onclick = () => {
+  const o = S.on.outro; if (!o) return;
+  const ganha = S.on.cor;
+  fimOnline(S.on.gid, { r: ganha === "white" ? "1-0" : "0-1", txt: `${o.nome} saiu da partida: ganham as ${NOMES[ganha]}.` });
+};
+$("b-empate-aus").onclick = () => { const o = S.on.outro; if (o) fimOnline(S.on.gid, { r: "1/2-1/2", txt: `${o.nome} saiu da partida: empate.` }); };
+// limpeza: ao entrar, cada um apaga as suas partidas com mais de 7 dias (e as entradas que já não existem)
+async function limparAntigas() {
+  const { m, r } = FB;
+  try {
+    const meus = (await m.get(r("meus/" + EU))).val() || {};
+    for (const g of Object.keys(meus)) {
+      const d = (await m.get(r("partidas/" + g))).val();
+      if (!d) { await m.remove(r(`meus/${EU}/${g}`)); continue; }
+      if (d.criada && agora() - d.criada > VIDA_PARTIDA) {
+        await m.remove(r("aDecorrer/" + g)).catch(() => {});
+        await m.remove(r("partidas/" + g));
+        await m.remove(r(`meus/${EU}/${g}`));
+      } else if (d.fim) await m.remove(r("aDecorrer/" + g)).catch(() => {});
+    }
+  } catch (e) { console.error("limpeza:", e); }
+}
 $("b-entrar").onclick = async () => {
   const g = $("alcunha").dataset.retomar;
   if (await entrar($("alcunha").value) && g) { delete $("alcunha").dataset.retomar; abrirPartida(g); }

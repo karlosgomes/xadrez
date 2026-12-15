@@ -18,9 +18,9 @@
     },
     "partidas": {
       "$g": {
-        ".read": "auth != null && (data.child('brancas/uid').val() === auth.uid || data.child('pretas/uid').val() === auth.uid)",
-        ".write": "auth != null && !data.exists() && (newData.child('brancas/uid').val() === auth.uid || newData.child('pretas/uid').val() === auth.uid)",
-        ".validate": "newData.hasChildren(['brancas', 'pretas', 'tipo', 'jogo'])",
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && (newData.child('brancas/uid').val() === auth.uid || newData.child('pretas/uid').val() === auth.uid)) || (!newData.exists() && (data.child('brancas/uid').val() === auth.uid || data.child('pretas/uid').val() === auth.uid) && data.child('criada').val() < now - 604800000))",
+        ".validate": "!newData.exists() || newData.hasChildren(['brancas', 'pretas', 'tipo', 'jogo'])",
         "jogo": {
           ".write": "auth != null && !data.parent().child('fim').exists() && ((data.child('n').val() % 2 === 0 && data.parent().child('brancas/uid').val() === auth.uid) || (data.child('n').val() % 2 === 1 && data.parent().child('pretas/uid').val() === auth.uid))",
           ".validate": "newData.hasChildren(['n', 'l']) && (!data.exists() || (newData.child('n').val() === data.child('n').val() + 1 && newData.child('l').val().beginsWith(data.child('l').val())))"
@@ -30,6 +30,20 @@
         },
         "fim": {
           ".write": "auth != null && !data.exists() && (data.parent().child('brancas/uid').val() === auth.uid || data.parent().child('pretas/uid').val() === auth.uid)"
+        }
+      }
+    },
+    "aDecorrer": {
+      ".read": "auth != null",
+      "$g": {
+        ".write": "auth != null && (root.child('partidas/' + $g + '/brancas/uid').val() === auth.uid || root.child('partidas/' + $g + '/pretas/uid').val() === auth.uid || (!newData.exists() && !root.child('partidas/' + $g).exists()))"
+      }
+    },
+    "meus": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$g": {
+          ".write": "auth != null && (auth.uid === $uid || (newData.exists() && (root.child('partidas/' + $g + '/brancas/uid').val() === auth.uid || root.child('partidas/' + $g + '/pretas/uid').val() === auth.uid)))"
         }
       }
     }
