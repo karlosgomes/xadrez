@@ -12,7 +12,7 @@ Plataforma de xadrez para os alunos das turmas e o clube de xadrez da escola (pe
 - Chess960: `fila960(n)` (numeração de Scharnagl; 518 = clássica), FEN com `KQkq` (o chessops lê as torres de fora). Roque: `chessgroundDests(pos, { chess960 })` + `rookCastle: true` (no 960 arrasta-se o rei para a torre); `autoCastle: false` e o tabuleiro é sempre redesenhado pelo FEN depois de cada lance; `normalizeMove` antes de jogar.
 - Promoção: janela `#promo` por cima do tabuleiro (dama, torre, bispo, cavalo; clicar fora cancela).
 - Fim automático: mate, afogamento, material insuficiente, repetição tripla (chave = FEN EPD), 50 lances (`halfmoves ≥ 100`).
-- Lista de lances em notação portuguesa (`sanPT`: R D T B C); PGN em inglês (padrão), com `Variant`/`SetUp`/`FEN` no 960.
+- Lista de lances em notação **inglesa** (K Q R B N; pedido do utilizador, 2026-12-15 — antes era portuguesa com `sanPT`, que ficou no código sem uso), tal como o PGN (com `Variant`/`SetUp`/`FEN` no 960) e a «Fila de trás» do Chess960.
 - Rever: ⏮ ◀ ▶ ⏭, clicar num lance, teclas ←/→/Home/End (`S.ver`; a rever, o tabuleiro não deixa jogar); ↶ anular; ⇅ virar (tecla v).
 - Cores do tabuleiro (pedido do utilizador, 2026-12-15): «Tabuleiro: Verde | Castanho» por cima dos botões de baixo; verde e branco por omissão (#769656 / #eeeed2, SVG em `#col-tab.verde cg-board`), o castanho é o do `chessground.brown.css`; escolha em `localStorage` `xadrez-cores`.
 - Endereço `#960&pos=3&l=c1b3.h7h6&pretas` (recarregar não perde a partida).

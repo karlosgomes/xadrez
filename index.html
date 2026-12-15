@@ -330,7 +330,7 @@ const ESC = { v: "classico", n: 518 };      // o que está escolhido no painel (
 
 const fenInicial = () => S.v === "960" ? fen960(S.n) : INITIAL_FEN;
 const NOMES = { white: "brancas", black: "pretas" };
-// notação portuguesa na lista (R rei, D dama, T torre, B bispo, C cavalo); o PGN fica em inglês, que é o padrão
+// lances em notação inglesa (K Q R B N), como no PGN (pedido do utilizador, 2026-12-15); sanPT fica para uma eventual opção
 const PT = { K: "R", Q: "D", R: "T", B: "B", N: "C" };
 const sanPT = s => s.replace(/[KQRBN]/g, c => PT[c]);
 
@@ -389,7 +389,7 @@ function desenhar() {
     : S.on && S.on.d ? (pos.turn === S.on.cor ? "É a tua vez" : `Vez de ${S.on.d[pos.turn === "white" ? "brancas" : "pretas"].nome}`) + (pos.isCheck() ? " — xeque!" : ".")
     : `Jogam as ${NOMES[pos.turn]}` + (pos.isCheck() ? " — xeque!" : ".");
   let aviso = S.v === "960" ? `Chess960, posição n.º ${S.n}.` : "Xadrez clássico.";
-  if (S.ver !== null) aviso = (S.ver === 0 ? "A rever: posição inicial." : `A rever: posição depois de ${Math.ceil(S.ver / 2)}.${S.ver % 2 ? "" : ".."} ${sanPT(J.SAN[S.ver - 1])}.`) + " ⏭ volta ao jogo.";
+  if (S.ver !== null) aviso = (S.ver === 0 ? "A rever: posição inicial." : `A rever: posição depois de ${Math.ceil(S.ver / 2)}.${S.ver % 2 ? "" : ".."} ${J.SAN[S.ver - 1]}.`) + " ⏭ volta ao jogo.";
   else if (S.on) aviso = (S.on.ve ? "A ver uma partida online · " : "Partida online · ") + aviso;
   else if (ESC.v !== S.v || (ESC.v === "960" && ESC.n !== S.n)) aviso += " A escolha nova vale para a próxima partida: carrega em «Nova partida».";
   $("aviso").textContent = aviso;
@@ -399,7 +399,7 @@ function desenhar() {
   if (!J.SAN.length) L.innerHTML = '<span class="vazio">Ainda não há lances.</span>';
   J.SAN.forEach((s, i) => {
     if (i % 2 === 0) { const n = document.createElement("span"); n.className = "n"; n.textContent = (i / 2 + 1) + "."; L.append(n); }
-    const b = document.createElement("span"); b.className = "l" + ((S.ver ?? J.l.length) === i + 1 ? " atual" : ""); b.textContent = sanPT(s);
+    const b = document.createElement("span"); b.className = "l" + ((S.ver ?? J.l.length) === i + 1 ? " atual" : ""); b.textContent = s;
     b.onclick = () => { S.ver = i + 1 === J.l.length ? null : i + 1; desenhar(); };
     L.append(b);
   });
@@ -450,7 +450,7 @@ function marcarTipo() {
   $("b-960").setAttribute("aria-pressed", ESC.v === "960");
   $("linha960").hidden = $("nota960").hidden = ESC.v !== "960";
   if (document.activeElement !== $("pos960")) $("pos960").value = ESC.n;
-  $("nota960").textContent = ESC.n === 518 ? "A posição 518 é a do xadrez clássico." : `Fila de trás: ${[...fila960(ESC.n)].map(c => PT[c]).join(" ")}`;
+  $("nota960").textContent = ESC.n === 518 ? "A posição 518 é a do xadrez clássico." : `Fila de trás: ${[...fila960(ESC.n)].join(" ")}`;
 }
 function escolher(v, n) {
   ESC.v = v; if (n !== undefined) ESC.n = n;
