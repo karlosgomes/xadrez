@@ -71,6 +71,15 @@
   .nav { display: flex; gap: 6px; margin-top: 8px; }
   .nav button.b { flex: 1; padding: 4px 0; }
   .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .relogio { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: var(--lado, 480px); box-sizing: border-box;
+             height: 40px; padding: 0 10px; margin: 4px 0; border-radius: 6px; background: var(--card); border: 1px solid var(--line); }
+  .relogio[hidden] { display: none; }
+  .relogio .quem { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .relogio .tempo { font: 700 1.45rem/1 "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; padding: 3px 8px; border-radius: 5px; }
+  .relogio.ativo .tempo { background: var(--banner); color: #fff; }
+  html.escuro .relogio.ativo .tempo { background: var(--hover); color: #170C3A; }
+  .relogio.pouco .tempo { color: #fff; background: var(--mau); }
+  select.sel { font: 600 .95rem "Jost", system-ui, sans-serif; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
   #on-lista { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
   #on-lista li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
   #on-lista li:last-child { border-bottom: 0; }
@@ -182,7 +191,9 @@
 <div class="faixa"><h1>Xadrez</h1></div>
 <main>
   <div id="col-tab">
+    <div class="relogio" id="rel-cima" hidden><span class="quem"></span><span class="tempo"></span></div>
     <div id="tabuleiro"></div>
+    <div class="relogio" id="rel-baixo" hidden><span class="quem"></span><span class="tempo"></span></div>
     <div id="promo" hidden><div class="caixa cg-wrap" id="promo-pecas"></div></div>
   </div>
   <div class="painel">
@@ -200,7 +211,11 @@
         <div id="on-pedidos"></div>
         <p class="rotulo" style="margin-top:6px">Online agora (<span id="on-n">0</span>)</p>
         <ul id="on-lista"></ul>
-        <p class="nota" id="on-dica">O desafio usa o tipo de partida escolhido abaixo.</p>
+        <div class="linha960">
+          <label for="ritmo">Relógio</label>
+          <select id="ritmo" class="sel" aria-label="Ritmo de jogo (minutos + segundos por lance)"></select>
+        </div>
+        <p class="nota" id="on-dica">O desafio usa este relógio e o tipo de partida escolhido abaixo.</p>
       </div>
       <div id="on-jogo" hidden>
         <div id="on-jogadores"></div>
@@ -452,6 +467,7 @@ function pgn() {
   const d = new Date(), dt = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
   const r = S.on && S.on.d && S.on.d.fim ? S.on.d.fim.r : J.fim ? J.fim.r : "*";
   const H = [["Event", "Partida amigável"], ["Site", "https://karlosgomes.github.io/xadrez/"], ["Date", dt], ["White", S.on && S.on.d ? S.on.d.brancas.nome : "Brancas"], ["Black", S.on && S.on.d ? S.on.d.pretas.nome : "Pretas"], ["Result", S.on && S.on.d && S.on.d.fim ? S.on.d.fim.r : r]];
+  if (S.on && S.on.d && S.on.d.relogio) H.push(["TimeControl", `${S.on.d.relogio.min * 60}+${S.on.d.relogio.inc}`]);
   if (S.v === "960") H.push(["Variant", "Chess960"], ["SetUp", "1"], ["FEN", fen960(S.n)]);
   let corpo = "";
   J.SAN.forEach((s, i) => { corpo += (i % 2 === 0 ? `${i / 2 + 1}. ` : "") + s + " "; });
@@ -496,6 +512,17 @@ window.addEventListener("hashchange", lerEndereco);
 // desafios/{para}/{de} = {nome, tipo, pos} → quem aceita cria partidas/{gid} e escreve aí «partida»
 // partidas/{gid} = {brancas: {uid, nome}, pretas, tipo, pos, jogo: {n, l}, empate: uid, fim: {r, txt}}
 // regras em database.rules.json; ?emulador liga aos emuladores locais (testes)
+// ritmos de jogo: minutos + segundos acrescentados por lance (nomes em inglês, como no Lichess)
+const RITMOS = [[null, "Unlimited (sem relógio)"], [[1, 0], "Bullet 1+0"], [[2, 1], "Bullet 2+1"], [[3, 0], "Blitz 3+0"], [[3, 2], "Blitz 3+2"],
+  [[5, 0], "Blitz 5+0"], [[5, 3], "Blitz 5+3"], [[10, 0], "Rapid 10+0"], [[10, 5], "Rapid 10+5"], [[15, 10], "Rapid 15+10"],
+  [[30, 0], "Classical 30+0"], [[30, 20], "Classical 30+20"]];
+const nomeRitmo = ri => { if (!ri) return "Unlimited"; const e = RITMOS.find(([v]) => v && v[0] === ri.min && v[1] === ri.inc); return e ? e[1] : `${ri.min}+${ri.inc}`; };
+RITMOS.forEach(([v, t], i) => $("ritmo").append(el("option", { value: i, textContent: t })));
+try { const g = localStorage.getItem("xadrez-ritmo"); $("ritmo").value = g !== null && RITMOS[+g] ? g : "7"; } catch (e) { $("ritmo").value = "7"; }
+$("ritmo").onchange = () => { try { localStorage.setItem("xadrez-ritmo", $("ritmo").value); } catch (e) {} };
+const ritmoEscolhido = () => { const v = RITMOS[+$("ritmo").value][0]; return v ? { min: v[0], inc: v[1] } : null; };
+let OFF = 0;   // diferença entre o relógio do servidor e o deste computador (.info/serverTimeOffset)
+const agora = () => Date.now() + OFF;
 let FB = null, EU = null, NOME = "", ONLINE = {}, PEDIDOS = {}, ENVIADO = null, desligar = [];
 const EMU = new URLSearchParams(location.search).has("emulador");
 const CFG = EMU ? { apiKey: "demo-chave", projectId: "demo-xadrez", databaseURL: "https://demo-xadrez-default-rtdb.firebaseio.com" } : FB_CONFIG;
@@ -531,6 +558,7 @@ async function entrar(nome) {
   });
   ouvir("online", s => { ONLINE = s.val() || {}; desenharOnline(); });
   ouvir("desafios/" + EU, s => { PEDIDOS = s.val() || {}; desenharOnline(); });
+  ouvir(".info/serverTimeOffset", s => { OFF = s.val() || 0; });
   $("on-eu").textContent = NOME;
   desenharOnline();
   return true;
@@ -549,7 +577,9 @@ async function sair() {
 async function desafiar(uid) {
   const { m, r } = FB, ref = r(`desafios/${uid}/${EU}`);
   ENVIADO = { para: uid, nome: (ONLINE[uid] || {}).nome || "?", ref, aceite: false };
-  await m.set(ref, { nome: NOME, tipo: ESC.v, pos: ESC.n, ts: m.serverTimestamp() });
+  const ri = ritmoEscolhido();
+  ENVIADO.ritmo = ri;
+  await m.set(ref, { nome: NOME, tipo: ESC.v, pos: ESC.n, ritmo: ri, ts: m.serverTimestamp() });
   m.onDisconnect(ref).remove();
   let parar = () => {};
   const f = s => {
@@ -567,7 +597,10 @@ async function aceitar(de) {
   const gid = m.push(r("partidas")).key, eu = { uid: EU, nome: NOME }, ele = { uid: de, nome: d.nome };
   const euBrancas = Math.random() < 0.5;   // cores sorteadas
   await m.set(r("partidas/" + gid), { brancas: euBrancas ? eu : ele, pretas: euBrancas ? ele : eu, tipo: d.tipo === "960" ? "960" : "classico",
-    pos: Number.isInteger(d.pos) ? d.pos : 518, jogo: { n: 0, l: "-" }, criada: m.serverTimestamp() });
+    pos: Number.isInteger(d.pos) ? d.pos : 518, criada: m.serverTimestamp(),
+    // relógio: tempos que restam (ms) a cada um e o instante do último lance; o das brancas começa a contar quando a partida começa
+    ...(d.ritmo ? { relogio: { min: d.ritmo.min, inc: d.ritmo.inc } } : {}),
+    jogo: d.ritmo ? { n: 0, l: "-", w: d.ritmo.min * 60000, b: d.ritmo.min * 60000, t: m.serverTimestamp() } : { n: 0, l: "-" } });
   await m.update(r(`desafios/${EU}/${de}`), { partida: gid });
   // recusa os outros desafios pendentes
   for (const k of Object.keys(PEDIDOS)) if (k !== de) m.remove(r(`desafios/${EU}/${k}`));
@@ -588,7 +621,7 @@ function abrirPartida(gid) {
     if (!antes) S.orient = S.on.cor;
     S.v = d.tipo; S.n = d.pos;
     J = refazer(lancesDe(d));
-    if (J.fim && !d.fim) FB.m.set(FB.r(`partidas/${gid}/fim`), { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
+    if (J.fim && !d.fim) fimOnline(gid, { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
     if (!antes || !!antes.fim !== !!d.fim) publicarEstado();
     desenhar();
   });
@@ -602,21 +635,73 @@ async function retomarOnline(gid) {
 function jogarOnline(lances) {
   const { m, r } = FB, gid = S.on.gid, n = lances.length;
   J = refazer(lances); S.ver = null; desenhar();          // mostra já o lance
+  const rel = S.on.d && S.on.d.relogio;
+  let semTempo = false;
   m.runTransaction(r(`partidas/${gid}/jogo`), cur => {
     if (!cur || cur.n !== n - 1) return;                   // alguém jogou entretanto: desiste
-    return { n, l: "-." + lances.join(".") };
+    const novo = { n, l: "-." + lances.join(".") };
+    if (rel) {
+      const k = (n - 1) % 2 === 0 ? "w" : "b", resta = cur[k] - (agora() - cur.t);
+      if (resta <= 0) { semTempo = true; return; }         // o tempo acabou antes do lance
+      Object.assign(novo, { w: cur.w, b: cur.b, t: m.serverTimestamp() }); novo[k] = resta + rel.inc * 1000;
+    }
+    return novo;
   }).then(res => {
+    if (semTempo) { J = refazer(lancesDe(S.on.d)); desenhar(); bandeira(); return; }
     if (!res.committed) { J = refazer(lancesDe(S.on.d)); desenhar(); return; }
     if (S.on.d && S.on.d.empate && S.on.d.empate !== EU) m.set(r(`partidas/${gid}/empate`), null);   // jogar recusa o empate proposto
-    if (J.fim) m.set(r(`partidas/${gid}/fim`), { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
+    if (J.fim) fimOnline(gid, { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
   }).catch(e => { console.error(e); J = refazer(lancesDe(S.on.d)); desenhar(); });
 }
+// ---------- relógio ----------
+// tempos que restam agora (ms); o relógio de quem tem a vez corre desde jogo.t (e pára no fim da partida)
+function tempos() {
+  const d = S.on && S.on.d; if (!d || !d.relogio || !d.jogo) return null;
+  const j = d.jogo, vez = j.n % 2 === 0 ? "w" : "b", T = { w: j.w, b: j.b, vez, corre: !d.fim };
+  T[vez] -= Math.max(0, (d.fim && d.fim.t ? d.fim.t : agora()) - j.t);
+  T.w = Math.max(0, T.w); T.b = Math.max(0, T.b);
+  return T;
+}
+function formatoTempo(ms) {
+  const s = ms / 1000;
+  if (s < 10) return "0:0" + (Math.floor(s * 10) / 10).toFixed(1).replace(".", ",");
+  const t = Math.ceil(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, ss = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+function desenharRelogios() {
+  const T = tempos(), mostra = !!T;
+  if ($("rel-cima").hidden === mostra) { $("rel-cima").hidden = $("rel-baixo").hidden = !mostra; ajustar(); }
+  if (!T) return;
+  const d = S.on.d, baixo = S.orient === "white" ? "w" : "b";
+  for (const [id, k] of [["rel-baixo", baixo], ["rel-cima", baixo === "w" ? "b" : "w"]]) {
+    const e = $(id), p = d[k === "w" ? "brancas" : "pretas"];
+    e.querySelector(".quem").textContent = (k === "w" ? "○ " : "● ") + p.nome + (p.uid === EU ? " (tu)" : "");
+    e.querySelector(".tempo").textContent = formatoTempo(T[k]);
+    e.classList.toggle("ativo", T.corre && T.vez === k);
+    e.classList.toggle("pouco", T[k] < 20000 && (T.corre || T[k] === 0));
+  }
+}
+// o tempo de quem tem a vez acabou: perde (ou empata, se o outro não tiver material para dar mate)
+function bandeira() {
+  const d = S.on && S.on.d; if (!d || d.fim || S.on.bandeira) return;
+  const T = tempos(); if (!T || T[T.vez] > 0) return;
+  S.on.bandeira = true;
+  const perde = T.vez === "w" ? "white" : "black", ganha = perde === "white" ? "black" : "white";
+  const nome = d[perde === "white" ? "brancas" : "pretas"].nome;
+  const f = J.pos.hasInsufficientMaterial(ganha)
+    ? { r: "1/2-1/2", txt: `Acabou o tempo de ${nome}, mas as ${NOMES[ganha]} não têm material para dar mate: empate.` }
+    : { r: ganha === "white" ? "1-0" : "0-1", txt: `Acabou o tempo de ${nome}: ganham as ${NOMES[ganha]}.` };
+  fimOnline(S.on.gid, f).catch(() => {});
+}
+setInterval(() => { if (S.on && S.on.d) { desenharRelogios(); bandeira(); } }, 100);
+
+const fimOnline = (gid, f) => FB.m.set(FB.r(`partidas/${gid}/fim`), { ...f, t: FB.m.serverTimestamp() });
 function desistir() {
   const b = $("b-desistir");
   if (!b.dataset.confirma) { b.dataset.confirma = 1; b.textContent = "Confirmar desistência"; setTimeout(() => { delete b.dataset.confirma; b.textContent = "🏳 Desistir"; }, 4000); return; }
   delete b.dataset.confirma; b.textContent = "🏳 Desistir";
   const outra = S.on.cor === "white" ? "black" : "white";
-  FB.m.set(FB.r(`partidas/${S.on.gid}/fim`), { r: outra === "white" ? "1-0" : "0-1", txt: `${NOME} desistiu: ganham as ${NOMES[outra]}.` });
+  fimOnline(S.on.gid, { r: outra === "white" ? "1-0" : "0-1", txt: `${NOME} desistiu: ganham as ${NOMES[outra]}.` });
 }
 function voltarSala() {
   S.on.parar();
@@ -629,9 +714,10 @@ function aviso(t) { $("on-msg").textContent = t; $("aviso").textContent = t; }
 // ---------- desenho do bloco online ----------
 function el(tag, props = {}, ...filhos) { const e = document.createElement(tag); Object.assign(e, props); e.append(...filhos); return e; }
 function botao(txt, f, des = false) { return el("button", { className: "b", type: "button", textContent: txt, disabled: des, onclick: f }); }
-const descr = d => d.tipo === "960" ? `Chess960 n.º ${d.pos}` : "clássico";
+const descr = d => (d.tipo === "960" ? `Chess960 n.º ${d.pos}` : "clássico") + " · " + nomeRitmo(d.ritmo);
 window.desenharOnline = function () {
   const ligado = !!EU;
+  desenharRelogios();
   $("on-entrar").hidden = ligado;
   $("on-sala").hidden = !ligado || !!S.on;
   $("on-jogo").hidden = !S.on || !S.on.d;
@@ -646,7 +732,7 @@ window.desenharOnline = function () {
     const emp = $("on-empate"); emp.innerHTML = "";
     if (!d.fim && d.empate === EU) emp.append("Propuseste empate. À espera da resposta…");
     else if (!d.fim && d.empate) emp.append(`${d[d.brancas.uid === d.empate ? "brancas" : "pretas"].nome} propõe empate. `,
-      botao("Aceitar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/fim`), { r: "1/2-1/2", txt: "Empate por acordo." })), " ",
+      botao("Aceitar", () => fimOnline(S.on.gid, { r: "1/2-1/2", txt: "Empate por acordo." })), " ",
       botao("Recusar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/empate`), null)));
     $("b-empate").hidden = $("b-desistir").hidden = !!d.fim;
     $("b-empate").disabled = !!d.empate;
@@ -660,7 +746,7 @@ window.desenharOnline = function () {
     P.append(el("div", { className: "pedido" }, el("b", { textContent: d.nome }), ` desafia-te (${descr(d)}).`,
       el("div", { className: "seg" }, botao("Aceitar", () => aceitar(de)), botao("Recusar", () => recusar(de)))));
   }
-  if (ENVIADO) P.append(el("div", { className: "pedido" }, `À espera de que ${ENVIADO.nome} aceite (${descr({ tipo: ESC.v, pos: ESC.n })})… `,
+  if (ENVIADO) P.append(el("div", { className: "pedido" }, `À espera de que ${ENVIADO.nome} aceite (${descr({ tipo: ESC.v, pos: ESC.n, ritmo: ENVIADO.ritmo })})… `,
     el("div", { className: "seg" }, botao("Cancelar", cancelarDesafio))));
   const L = $("on-lista"); L.innerHTML = "";
   const outros = Object.entries(ONLINE).filter(([u]) => u !== EU).sort((a, b) => (a[1].nome || "").localeCompare(b[1].nome || "", "pt"));
@@ -688,7 +774,8 @@ if (!CFG) { $("on-msg").textContent = "O jogo online ainda não está configurad
 function ajustar() {
   const W = document.documentElement.clientWidth, larga = W > 760;   // clientWidth: sem a barra de deslocamento
   const topo = $("col-tab").getBoundingClientRect().top + window.scrollY;
-  const porAltura = window.innerHeight - (larga ? Math.min(topo, 200) : 0) - 16;   // o tabuleiro todo à vista, por baixo do menu
+  const comRelogio = !$("rel-cima").hidden;
+  const porAltura = window.innerHeight - (larga ? Math.min(topo, 200) : 0) - 16 - (comRelogio ? 96 : 0);   // o tabuleiro todo à vista, por baixo do menu
   const porLargura = larga ? Math.min(W - 340 - 24 - 48, 900) : W - 20;
   const lado = Math.max(240, Math.floor(Math.min(porLargura, larga ? porAltura : porLargura) / 8) * 8);
   document.documentElement.style.setProperty("--lado", lado + "px");
