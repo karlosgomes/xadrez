@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xadrez</title>
+<link href="https://karlosgomes.github.io/weblog/Homem_Guitarra_CG.png" rel="icon" type="image/png">
+<!-- menu e faixa iguais aos do weblog: usa o CSS/JS do próprio weblog -->
+<link href="https://karlosgomes.github.io/weblog/site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="https://karlosgomes.github.io/weblog/site_libs/bootstrap/bootstrap.min.css" rel="stylesheet">
+<link href="https://karlosgomes.github.io/weblog/site_libs/bootstrap/bootstrap-dark.min.css" rel="stylesheet" id="css-escuro" disabled>
+<script>
+  // modo escuro partilhado com o weblog (mesma chave do Quarto no localStorage: "alternate" = escuro)
+  function aplicarModo(escuro) {
+    document.getElementById("css-escuro").disabled = !escuro;
+    document.documentElement.classList.toggle("escuro", escuro);
+    document.querySelectorAll(".quarto-color-scheme-toggle").forEach(t => t.classList.toggle("alternate", escuro));
+  }
+  function alternarModo() {
+    const escuro = !document.documentElement.classList.contains("escuro");
+    try { localStorage.setItem("quarto-color-scheme", escuro ? "alternate" : "default"); } catch (e) {}
+    aplicarModo(escuro);
+  }
+  try { if (localStorage.getItem("quarto-color-scheme") === "alternate") aplicarModo(true); } catch (e) {}
+  document.addEventListener("DOMContentLoaded", () => aplicarModo(document.documentElement.classList.contains("escuro")));
+</script>
+<script src="https://karlosgomes.github.io/weblog/site_libs/bootstrap/bootstrap.min.js"></script>
+<!-- tabuleiro: chessground (Lichess); regras: chessops — GPL-3.0, juntos em lib/ (ver lib/LEIA-ME.md) -->
+<link rel="stylesheet" href="lib/chessground.base.css">
+<link rel="stylesheet" href="lib/chessground.brown.css">
+<link rel="stylesheet" href="lib/chessground.cburnett.css">
+<style>
+  /* cores e fonte do site https://karlosgomes.github.io/weblog/ */
+  :root { --banner: #170C3A; --bg: #ffffff; --ink: #212529; --muted: #5b6475; --card: #f7f7f9; --line: #dee2e6;
+          --accent: #EE6A24; --hover: #FB9E07; --bom: #2e7d32; --mau: #c62828; }
+  html.escuro { --bg: #222222; --ink: #dee2e6; --muted: #aab2bd; --card: #2b2b2b; --line: #444444; --bom: #81c784; --mau: #ef9a9a; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 "Jost", system-ui, sans-serif; }
+  .faixa { background: var(--banner); color: #fff; padding: .9em 0 .8em; }
+  .faixa h1 { max-width: 1200px; margin: 0 auto; padding: 0 16px; color: #fff; font-size: 1.7rem; }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px; box-sizing: border-box;
+         display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 24px; align-items: start; justify-content: center; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; gap: 14px; padding: 10px; } }
+  #col-tab { position: relative; overflow: hidden; }   /* as letras das colunas passavam um pouco para a direita */
+  #tabuleiro { width: var(--lado, 480px); height: var(--lado, 480px); }
+  .painel { display: flex; flex-direction: column; gap: 12px; }
+  .bloco { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .rotulo { color: var(--muted); font-size: .85rem; margin: 0 0 4px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.b { font: 600 .95rem/1.2 "Jost", system-ui, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+             border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button.b:hover:not(:disabled) { border-color: var(--hover); }
+  button.b[aria-pressed="true"] { background: var(--banner); border-color: var(--banner); color: #fff; }
+  html.escuro button.b[aria-pressed="true"] { background: var(--hover); border-color: var(--hover); color: #170C3A; }
+  button.b:disabled { opacity: .45; cursor: default; }
+  button.b.forte { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .linha960 { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .linha960 input { width: 4.2em; font: 600 1rem "Jost", system-ui, sans-serif; padding: 3px 6px; border: 1px solid var(--line);
+                    border-radius: 6px; background: var(--bg); color: var(--ink); text-align: right; }
+  .linha960 input.mau { border-color: var(--mau); }
+  .nota { color: var(--muted); font-size: .85rem; }
+  #estado { font-weight: 600; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+  #estado .vez { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #555; flex: none; }
+  #estado.fim { color: var(--accent); }
+  #aviso { margin-top: 4px; }
+  #lances { max-height: 260px; overflow-y: auto; display: grid; grid-template-columns: 2.4em 1fr 1fr; column-gap: 4px; font-size: .95rem; }
+  #lances .n { color: var(--muted); text-align: right; padding-right: 4px; }
+  #lances .l { cursor: pointer; padding: 0 6px; border-radius: 4px; }
+  #lances .l:hover { background: var(--line); }
+  #lances .l.atual { background: var(--hover); color: #170C3A; }
+  #lances .vazio { grid-column: 1 / -1; color: var(--muted); }
+  .nav { display: flex; gap: 6px; margin-top: 8px; }
+  .nav button.b { flex: 1; padding: 4px 0; }
+  .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+  footer { max-width: 1200px; margin: 0 auto; padding: 4px 16px 24px; color: var(--muted); font-size: .8rem; }
+  footer a { color: inherit; }
+  /* escolha da peça na promoção (por cima do tabuleiro) */
+  #tabuleiro coords { font-size: max(10px, calc(var(--lado, 480px) / 45)); font-weight: 600; }
+  #promo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 20; }
+  #promo[hidden] { display: none; }
+  #promo .caixa { background: var(--bg); border-radius: 10px; padding: 10px; display: flex; gap: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+  #promo .caixa.cg-wrap { width: auto; height: auto; }
+  #promo button { width: calc(var(--lado, 480px) / 6); height: calc(var(--lado, 480px) / 6); border: 1px solid var(--line); border-radius: 8px;
+                  background: #f0d9b5; cursor: pointer; padding: 0; position: relative; }
+  #promo button:hover { background: #fb9e07; }
+  #promo piece { position: absolute; inset: 6%; width: 88%; height: 88%; background-size: cover; transform: none !important; }
+</style>
+<!-- GoatCounter: contagem de visitas, sem cookies (não conta em localhost) -->
+<script data-goatcounter="https://karlosgomes.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+  <header id="quarto-header" class="quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="https://karlosgomes.github.io/weblog/index.html" class="navbar-brand navbar-brand-logo">
+    <img src="https://karlosgomes.github.io/weblog/Homem_Guitarra_CG.png" alt="" class="navbar-logo">
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Alternar de navegação" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="https://karlosgomes.github.io/weblog/index.html"> 
+<span class="menu-text">Início</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://karlosgomes.github.io/weblog/artigos.html"> 
+<span class="menu-text">Artigos</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://karlosgomes.github.io/weblog/reflexoes.html"> 
+<span class="menu-text">Reflexões/Problemas</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://karlosgomes.github.io/weblog/software.html"> 
+<span class="menu-text">Software</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://karlosgomes.github.io/apps-matematica/"> 
+<span class="menu-text">Apps de Matemática</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://karlosgomes.github.io/matematica-a-z/"> 
+<span class="menu-text">Matemática A...Z</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://karlosgomes.github.io/macs-a-z/"> 
+<span class="menu-text">MACS A...Z</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="mailto:carlosgomesxx1@gmail.com"> <i class="bi bi-envelope-at" role="img" aria-label="email">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/karlosgomes/"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.reddit.com/user/carlosgomesxx/"> <i class="bi bi-reddit" role="img" aria-label="reddit">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/carlos-gomes-31135715a/"> <i class="bi bi-linkedin" role="img" aria-label="LinkedIn">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://x.com/carlosgomesxx1"> <i class="bi bi-twitter-x" role="img" aria-label="twitter">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="alternarModo(); return false;" title="Alternar modo escuro"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+<div class="faixa"><h1>Xadrez</h1></div>
+<main>
+  <div id="col-tab">
+    <div id="tabuleiro"></div>
+    <div id="promo" hidden><div class="caixa cg-wrap" id="promo-pecas"></div></div>
+  </div>
+  <div class="painel">
+    <div class="bloco">
+      <p class="rotulo">Tipo de partida</p>
+      <div class="seg">
+        <button class="b" id="b-classico" type="button" aria-pressed="true">Clássico</button>
+        <button class="b" id="b-960" type="button" aria-pressed="false">Chess960</button>
+      </div>
+      <div class="linha960" id="linha960" hidden>
+        <label for="pos960">Posição n.º</label>
+        <input id="pos960" inputmode="numeric" autocomplete="off" aria-label="Número da posição inicial do Chess960 (0 a 959)">
+        <button class="b" id="b-sortear" type="button" title="Sortear uma posição inicial">🎲 Sortear</button>
+      </div>
+      <p class="nota" id="nota960" hidden></p>
+      <div class="seg" style="margin-top:8px">
+        <button class="b" id="b-nova" type="button">Nova partida</button>
+      </div>
+    </div>
+    <div class="bloco">
+      <div id="estado"><span class="vez"></span><span id="estado-txt"></span></div>
+      <div class="nota" id="aviso"></div>
+    </div>
+    <div class="bloco">
+      <p class="rotulo">Lances</p>
+      <div id="lances"></div>
+      <div class="nav">
+        <button class="b" id="b-ini" type="button" title="Posição inicial (Home)">⏮</button>
+        <button class="b" id="b-ant" type="button" title="Lance anterior (←)">◀</button>
+        <button class="b" id="b-seg" type="button" title="Lance seguinte (→)">▶</button>
+        <button class="b" id="b-fim" type="button" title="Voltar ao jogo (End)">⏭</button>
+      </div>
+    </div>
+    <div class="acoes">
+      <button class="b" id="b-virar" type="button" title="Virar o tabuleiro (v)">⇅ Virar</button>
+      <button class="b" id="b-anular" type="button" title="Anular o último lance">↶ Anular lance</button>
+      <button class="b" id="b-copiar" type="button" title="Copiar a partida em PGN">📋 Copiar PGN</button>
+      <button class="b" id="b-pgn" type="button" title="Descarregar a partida em PGN">⤓ PGN</button>
+    </div>
+  </div>
+</main>
+<footer>
+  Tabuleiro <a href="https://github.com/lichess-org/chessground">chessground</a> e regras <a href="https://github.com/niklasf/chessops">chessops</a>, do Lichess, com licença GPL-3.0 (o código desta página está em <a href="https://github.com/karlosgomes/xadrez">github.com/karlosgomes/xadrez</a>).
+</footer>
+<script type="module">
+import { Chessground, Chess, normalizeMove, parseFen, makeFen, INITIAL_FEN, makeSan,
+         parseSquare, makeSquare, parseUci, makeUci, chessgroundDests } from "./lib/xadrez-libs.js";
+
+const $ = id => document.getElementById(id);
+
+// ---------- Chess960: posição inicial a partir do número (0 a 959, numeração de Scharnagl; 518 = clássica) ----------
+const CAVALOS = ["NN---", "N-N--", "N--N-", "N---N", "-NN--", "-N-N-", "-N--N", "--NN-", "--N-N", "---NN"];
+function fila960(n) {
+  const f = Array(8).fill(null);
+  f[2 * (n % 4) + 1] = "B"; n = Math.floor(n / 4);          // bispo das casas claras (b, d, f, h)
+  f[2 * (n % 4)] = "B"; n = Math.floor(n / 4);              // bispo das casas escuras (a, c, e, g)
+  const livres = () => f.map((x, i) => x ? -1 : i).filter(i => i >= 0);
+  f[livres()[n % 6]] = "Q"; n = Math.floor(n / 6);          // dama
+  const L = livres(); [...CAVALOS[n]].forEach((c, i) => { if (c === "N") f[L[i]] = "N"; });
+  const R = livres(); f[R[0]] = "R"; f[R[1]] = "K"; f[R[2]] = "R";   // torre, rei, torre
+  return f.join("");
+}
+const fen960 = n => { const r = fila960(n); return `${r.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${r} w KQkq - 0 1`; };
+
+// ---------- estado ----------
+// S.v: "classico" | "960"; S.n: posição do 960; S.l: lances em UCI; S.ver: null (a jogar) ou n.º de lances mostrados
+const S = { v: "classico", n: 518, l: [], ver: null, orient: "white" };
+const ESC = { v: "classico", n: 518 };      // o que está escolhido no painel (vale para a próxima partida)
+
+const fenInicial = () => S.v === "960" ? fen960(S.n) : INITIAL_FEN;
+const NOMES = { white: "brancas", black: "pretas" };
+// notação portuguesa na lista (R rei, D dama, T torre, B bispo, C cavalo); o PGN fica em inglês, que é o padrão
+const PT = { K: "R", Q: "D", R: "T", B: "B", N: "C" };
+const sanPT = s => s.replace(/[KQRBN]/g, c => PT[c]);
+
+// refaz a partida a partir dos lances: posições, SAN, chave de repetição e fim
+function refazer(lances) {
+  const pos = Chess.fromSetup(parseFen(fenInicial()).unwrap()).unwrap();
+  const P = [pos.clone()], SAN = [], ok = [], rep = new Map();
+  const chave = p => makeFen(p.toSetup(), { epd: true });
+  rep.set(chave(pos), 1);
+  let fim = null;
+  for (const u of lances) {
+    const m = parseUci(u);
+    if (!m || !pos.isLegal(m) || fim) break;
+    SAN.push(makeSan(pos, m)); pos.play(m); ok.push(u); P.push(pos.clone());
+    const k = chave(pos); rep.set(k, (rep.get(k) || 0) + 1);
+    fim = resultado(pos, rep.get(k));
+  }
+  return { P, SAN, l: ok, fim, pos };
+}
+function resultado(pos, repeticoes) {
+  if (pos.isCheckmate()) { const w = pos.turn === "white" ? "black" : "white"; return { r: w === "white" ? "1-0" : "0-1", txt: `Xeque-mate: ganham as ${NOMES[w]}!` }; }
+  if (pos.isStalemate()) return { r: "1/2-1/2", txt: "Empate por afogamento (rei sem lances e sem xeque)." };
+  if (pos.isInsufficientMaterial()) return { r: "1/2-1/2", txt: "Empate: material insuficiente para dar mate." };
+  if (repeticoes >= 3) return { r: "1/2-1/2", txt: "Empate por repetição: a mesma posição apareceu 3 vezes." };
+  if (pos.halfmoves >= 100) return { r: "1/2-1/2", txt: "Empate pela regra dos 50 lances (50 lances de cada lado sem capturas nem movimentos de peões)." };
+  return null;
+}
+
+let J = refazer([]);   // partida atual
+
+// ---------- tabuleiro ----------
+const cg = Chessground($("tabuleiro"), {
+  coordinates: true, autoCastle: false,
+  movable: { free: false, showDests: true, rookCastle: true, events: { after: aoMover } },
+  premovable: { enabled: false },
+  drawable: { enabled: true },
+  animation: { enabled: true, duration: 200 },
+});
+
+function desenhar() {
+  const n = S.ver ?? J.l.length, pos = J.P[n], aJogar = S.ver === null && !J.fim;
+  const ult = n > 0 ? parseUci(J.l[n - 1]) : null;
+  cg.set({
+    fen: makeFen(pos.toSetup()), orientation: S.orient, turnColor: pos.turn,
+    check: pos.isCheck() ? pos.turn : false,
+    lastMove: ult ? [makeSquare(ult.from), makeSquare(ult.to)] : undefined,
+    movable: { color: aJogar ? pos.turn : undefined, dests: aJogar ? chessgroundDests(pos, { chess960: S.v === "960" }) : new Map() },
+  });
+  // estado
+  const e = $("estado"), vez = e.querySelector(".vez");
+  e.classList.toggle("fim", !!J.fim);
+  vez.style.background = pos.turn === "white" ? "#fff" : "#222";
+  $("estado-txt").textContent = J.fim && S.ver === null ? J.fim.txt
+    : `Jogam as ${NOMES[pos.turn]}` + (pos.isCheck() ? " — xeque!" : ".");
+  let aviso = S.v === "960" ? `Chess960, posição n.º ${S.n}.` : "Xadrez clássico.";
+  if (S.ver !== null) aviso = (S.ver === 0 ? "A rever: posição inicial." : `A rever: posição depois de ${Math.ceil(S.ver / 2)}.${S.ver % 2 ? "" : ".."} ${sanPT(J.SAN[S.ver - 1])}.`) + " ⏭ volta ao jogo.";
+  else if (ESC.v !== S.v || (ESC.v === "960" && ESC.n !== S.n)) aviso += " A escolha nova vale para a próxima partida: carrega em «Nova partida».";
+  $("aviso").textContent = aviso;
+  // lista de lances
+  const L = $("lances"); L.innerHTML = "";
+  if (!J.SAN.length) L.innerHTML = '<span class="vazio">Ainda não há lances.</span>';
+  J.SAN.forEach((s, i) => {
+    if (i % 2 === 0) { const n = document.createElement("span"); n.className = "n"; n.textContent = (i / 2 + 1) + "."; L.append(n); }
+    const b = document.createElement("span"); b.className = "l" + ((S.ver ?? J.l.length) === i + 1 ? " atual" : ""); b.textContent = sanPT(s);
+    b.onclick = () => { S.ver = i + 1 === J.l.length ? null : i + 1; desenhar(); };
+    L.append(b);
+  });
+  const at = L.querySelector(".atual");   // só a lista rola (scrollIntoView também rolava a página)
+  if (at) { const t = at.offsetTop - L.offsetTop; if (t < L.scrollTop) L.scrollTop = t; else if (t + at.offsetHeight > L.scrollTop + L.clientHeight) L.scrollTop = t + at.offsetHeight - L.clientHeight; }
+  // botões
+  const v = S.ver ?? J.l.length;
+  $("b-ini").disabled = $("b-ant").disabled = v === 0;
+  $("b-seg").disabled = $("b-fim").disabled = S.ver === null;
+  $("b-anular").disabled = !J.l.length;
+  $("b-nova").classList.toggle("forte", !!J.fim || aviso.includes("Nova partida"));
+  escreverEndereco();
+}
+
+// lance feito no tabuleiro
+function aoMover(orig, dest) {
+  const pos = J.pos;
+  const mv = normalizeMove(pos, { from: parseSquare(orig), to: parseSquare(dest) });
+  const peca = pos.board.get(mv.from);
+  if (peca && peca.role === "pawn" && (dest[1] === "8" || dest[1] === "1")) return escolherPromocao(peca.color, role => jogar({ ...mv, promotion: role }));
+  jogar(mv);
+}
+function jogar(mv) {
+  if (!J.pos.isLegal(mv)) { desenhar(); return; }
+  J = refazer([...J.l, makeUci(mv)]);
+  S.ver = null;
+  desenhar();
+}
+function escolherPromocao(cor, depois) {
+  const caixa = $("promo-pecas"); caixa.innerHTML = "";
+  for (const [role, nome] of [["queen", "Dama"], ["rook", "Torre"], ["bishop", "Bispo"], ["knight", "Cavalo"]]) {
+    const b = document.createElement("button"); b.type = "button"; b.title = nome; b.setAttribute("aria-label", nome);
+    b.innerHTML = `<piece class="${role} ${cor}"></piece>`;
+    b.onclick = () => { $("promo").hidden = true; depois(role); };
+    caixa.append(b);
+  }
+  $("promo").hidden = false;
+  $("promo").onclick = e => { if (e.target === $("promo")) { $("promo").hidden = true; desenhar(); } };   // clicar fora cancela
+}
+
+// ---------- painel ----------
+function marcarTipo() {
+  $("b-classico").setAttribute("aria-pressed", ESC.v === "classico");
+  $("b-960").setAttribute("aria-pressed", ESC.v === "960");
+  $("linha960").hidden = $("nota960").hidden = ESC.v !== "960";
+  if (document.activeElement !== $("pos960")) $("pos960").value = ESC.n;
+  $("nota960").textContent = ESC.n === 518 ? "A posição 518 é a do xadrez clássico." : `Fila de trás: ${[...fila960(ESC.n)].map(c => PT[c]).join(" ")}`;
+}
+function escolher(v, n) {
+  ESC.v = v; if (n !== undefined) ESC.n = n;
+  marcarTipo();
+  if (!J.l.length) novaPartida(); else desenhar();   // sem lances, começa logo; com lances, espera pela «Nova partida»
+}
+function novaPartida() {
+  S.v = ESC.v; S.n = ESC.n; S.ver = null;
+  J = refazer([]);
+  $("promo").hidden = true;
+  desenhar();
+}
+$("b-classico").onclick = () => escolher("classico");
+$("b-960").onclick = () => escolher("960");
+$("b-sortear").onclick = () => escolher("960", Math.floor(Math.random() * 960));
+$("pos960").oninput = e => {
+  const n = Number(e.target.value.trim());
+  const bom = e.target.value.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 959;
+  e.target.classList.toggle("mau", !bom);
+  if (bom) escolher("960", n);
+};
+$("b-nova").onclick = novaPartida;
+$("b-virar").onclick = () => { S.orient = S.orient === "white" ? "black" : "white"; desenhar(); };
+$("b-anular").onclick = () => { J = refazer(J.l.slice(0, -1)); S.ver = null; desenhar(); };
+$("b-ini").onclick = () => { S.ver = 0; desenhar(); };
+$("b-ant").onclick = () => { S.ver = Math.max(0, (S.ver ?? J.l.length) - 1); desenhar(); };
+$("b-seg").onclick = () => { const v = (S.ver ?? J.l.length) + 1; S.ver = v >= J.l.length ? null : v; desenhar(); };
+$("b-fim").onclick = () => { S.ver = null; desenhar(); };
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  const k = { ArrowLeft: "b-ant", ArrowRight: "b-seg", Home: "b-ini", End: "b-fim", v: "b-virar" }[e.key];
+  if (k && !$(k).disabled) { e.preventDefault(); $(k).click(); }
+});
+
+// ---------- PGN ----------
+function pgn() {
+  const d = new Date(), dt = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+  const r = J.fim ? J.fim.r : "*";
+  const H = [["Event", "Partida amigável"], ["Site", "https://karlosgomes.github.io/xadrez/"], ["Date", dt], ["White", "Brancas"], ["Black", "Pretas"], ["Result", r]];
+  if (S.v === "960") H.push(["Variant", "Chess960"], ["SetUp", "1"], ["FEN", fen960(S.n)]);
+  let corpo = "";
+  J.SAN.forEach((s, i) => { corpo += (i % 2 === 0 ? `${i / 2 + 1}. ` : "") + s + " "; });
+  return H.map(([k, v]) => `[${k} "${v}"]`).join("\n") + "\n\n" + (corpo + r).replace(/(.{1,78})(\s|$)/g, "$1\n").trim() + "\n";
+}
+$("b-copiar").onclick = async () => {
+  try { await navigator.clipboard.writeText(pgn()); $("aviso").textContent = "PGN copiado."; }
+  catch (e) { $("aviso").textContent = "Não foi possível copiar (o navegador não deixou)."; }
+};
+$("b-pgn").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([pgn()], { type: "application/x-chess-pgn" }));
+  a.download = (S.v === "960" ? `chess960-${S.n}` : "partida") + ".pgn"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---------- endereço: #960&pos=123&l=e2e4.e7e5 (recarregar a página não perde a partida) ----------
+function escreverEndereco() {
+  const p = [];
+  if (S.v === "960") p.push("960", "pos=" + S.n);
+  if (J.l.length) p.push("l=" + J.l.join("."));
+  if (S.orient === "black") p.push("pretas");
+  history.replaceState(null, "", p.length ? "#" + p.join("&") : location.pathname + location.search);
+}
+function lerEndereco() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const n = Number(h.get("pos"));
+  S.v = ESC.v = h.has("960") ? "960" : "classico";
+  S.n = ESC.n = Number.isInteger(n) && n >= 0 && n <= 959 && h.has("pos") ? n : 518;
+  S.orient = h.has("pretas") ? "black" : "white";
+  S.ver = null;
+  J = refazer((h.get("l") || "").split(".").filter(Boolean));
+  marcarTipo(); desenhar();
+}
+window.addEventListener("hashchange", lerEndereco);
+
+// ---------- tamanho do tabuleiro: o maior quadrado que cabe ----------
+function ajustar() {
+  const W = document.documentElement.clientWidth, larga = W > 760;   // clientWidth: sem a barra de deslocamento
+  const topo = $("col-tab").getBoundingClientRect().top + window.scrollY;
+  const porAltura = window.innerHeight - (larga ? Math.min(topo, 200) : 0) - 16;   // o tabuleiro todo à vista, por baixo do menu
+  const porLargura = larga ? Math.min(W - 340 - 24 - 48, 900) : W - 20;
+  const lado = Math.max(240, Math.floor(Math.min(porLargura, larga ? porAltura : porLargura) / 8) * 8);
+  document.documentElement.style.setProperty("--lado", lado + "px");
+  cg.redrawAll();
+}
+window.addEventListener("resize", ajustar);
+ajustar();
+lerEndereco();
+</script>
+</body>
+</html>
