@@ -14,8 +14,9 @@ async function jogador(nome) {
   p.on("pageerror", e => erros.push(nome + ": " + e.message));
   p.on("console", m => { if (m.type() === "error") erros.push(nome + " consola: " + m.text()); });
   await p.goto(URL0); await p.waitForTimeout(800);
-  await p.fill("#alcunha", nome); await p.click("#b-entrar");
-  await p.waitForSelector("#on-sala:not([hidden])", { timeout: 8000 });
+  await p.fill("#alcunha", nome); await p.fill("#senha", "segredo1"); await p.click("#b-criar");   // conta nova, ou entra se já existir
+  try { await p.waitForSelector("#on-sala:not([hidden])", { timeout: 4000 }); }
+  catch (e) { await p.click("#b-entrar"); await p.waitForSelector("#on-sala:not([hidden])", { timeout: 8000 }); }
   return p;
 }
 const txt = (p, s) => p.$eval(s, e => e.textContent.trim());

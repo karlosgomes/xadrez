@@ -46,6 +46,16 @@
           ".write": "auth != null && (auth.uid === $uid || (newData.exists() && (root.child('partidas/' + $g + '/brancas/uid').val() === auth.uid || root.child('partidas/' + $g + '/pretas/uid').val() === auth.uid)))"
         }
       }
+    },
+    "jogadores": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "r"
+      ],
+      "$uid": {
+        ".write": "auth != null && ((!data.exists() && auth.uid === $uid) || (data.exists() && newData.exists() && root.child('partidas/' + newData.child('ultima').val() + '/fim').exists() && (root.child('partidas/' + newData.child('ultima').val() + '/brancas/uid').val() === auth.uid || root.child('partidas/' + newData.child('ultima').val() + '/pretas/uid').val() === auth.uid) && (root.child('partidas/' + newData.child('ultima').val() + '/brancas/uid').val() === $uid || root.child('partidas/' + newData.child('ultima').val() + '/pretas/uid').val() === $uid) && !data.child('feitas/' + newData.child('ultima').val()).exists() && newData.child('feitas/' + newData.child('ultima').val()).exists()))",
+        ".validate": "newData.hasChildren(['nome', 'r', 'n']) && newData.child('nome').isString() && newData.child('nome').val().length >= 2 && newData.child('nome').val().length <= 16 && newData.child('r').isNumber() && newData.child('n').isNumber() && ((!data.exists() && newData.child('r').val() === 1200 && newData.child('n').val() === 0) || (data.exists() && newData.child('nome').val() === data.child('nome').val() && newData.child('n').val() === data.child('n').val() + 1 && newData.child('r').val() - data.child('r').val() <= 32 && data.child('r').val() - newData.child('r').val() <= 32))"
+      }
     }
   }
 }

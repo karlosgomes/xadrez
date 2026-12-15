@@ -15,8 +15,9 @@ async function jogador(nome) {
   p.on("pageerror", e => erros.push(nome + ": " + e.message));
   p.on("console", m => { if (m.type() === "error") erros.push(nome + " consola: " + m.text()); });
   await p.goto(URL0); await p.waitForTimeout(800);
-  await p.fill("#alcunha", nome); await p.click("#b-entrar");
-  await p.waitForSelector("#on-sala:not([hidden])", { timeout: 8000 });
+  await p.fill("#alcunha", nome); await p.fill("#senha", "segredo1"); await p.click("#b-criar");   // conta nova, ou entra se já existir
+  try { await p.waitForSelector("#on-sala:not([hidden])", { timeout: 4000 }); }
+  catch (e) { await p.click("#b-entrar"); await p.waitForSelector("#on-sala:not([hidden])", { timeout: 8000 }); }
   return p;
 }
 const txt = (p, s) => p.$eval(s, e => e.textContent.trim());
@@ -70,8 +71,7 @@ await rest("partidas/" + V, "PUT", { brancas: { uid: uidB, nome: "X" }, pretas: 
 await rest("aDecorrer/" + V, "PUT", { brancas: "X", pretas: "Y", bu: uidB, pu: "outro" });
 await rest(`meus/${uidB}/${V}`, "PUT", true);
 log("antes da limpeza:", !!(await rest("partidas/" + V)), !!(await rest("aDecorrer/" + V)), !!(await rest(`meus/${uidB}/${V}`)));
-await brancas.click("#b-sala"); await brancas.reload(); await brancas.waitForTimeout(800);
-await brancas.click("#b-entrar"); await brancas.waitForTimeout(3000);
+await brancas.click("#b-sala"); await brancas.reload(); await brancas.waitForTimeout(4000);   // a sessão abre sozinha e limpa
 log("depois de voltar a entrar:", !!(await rest("partidas/" + V)), !!(await rest("aDecorrer/" + V)), !!(await rest(`meus/${uidB}/${V}`)));
 log("a partida acabada há pouco continua lá:", Object.keys((await rest("meus/" + uidB)) || {}).length, "entrada(s) em meus");
 log("ERROS:", erros.length ? erros.join("\n") : "nenhum");

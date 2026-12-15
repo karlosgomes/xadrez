@@ -80,6 +80,11 @@
   html.escuro .relogio.ativo .tempo { background: var(--hover); color: #170C3A; }
   .relogio.pouco .tempo { color: #fff; background: var(--mau); }
   select.sel { font: 600 .95rem "Jost", system-ui, sans-serif; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  ol.lista-rank { margin: 4px 0 0; padding-left: 2.2em; max-height: 240px; overflow-y: auto; font-size: .92rem; }
+  ol.lista-rank li { padding: 1px 0; }
+  ol.lista-rank li .elo { font-weight: 700; float: right; font-variant-numeric: tabular-nums; }
+  ol.lista-rank li.eu { color: var(--accent); font-weight: 600; }
+  .elo-mudou.mais { color: var(--bom); } .elo-mudou.menos { color: var(--mau); }
   ul.lista-jogos { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; font-size: .92rem; }
   ul.lista-jogos li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
   ul.lista-jogos li:last-child { border-bottom: 0; }
@@ -206,13 +211,17 @@
       <p class="rotulo">Jogar online</p>
       <div id="on-entrar">
         <div class="linha960" style="margin-top:0">
-          <input id="alcunha" maxlength="16" autocomplete="off" placeholder="A tua alcunha" aria-label="A tua alcunha" style="width:10em;text-align:left">
-          <button class="b" id="b-entrar" type="button">Entrar</button>
+          <input id="alcunha" maxlength="16" autocomplete="username" placeholder="Alcunha" aria-label="Alcunha" style="width:9em;text-align:left">
+          <input id="senha" type="password" autocomplete="current-password" placeholder="Palavra-passe" aria-label="Palavra-passe" style="width:9em;text-align:left">
         </div>
-        <p class="nota" id="on-msg">Usa uma alcunha, não o teu nome.</p>
+        <div class="seg" style="margin-top:6px">
+          <button class="b" id="b-entrar" type="button">Entrar</button>
+          <button class="b" id="b-criar" type="button">Criar conta</button>
+        </div>
+        <p class="nota" id="on-msg">Primeira vez? Escolhe uma alcunha (não o teu nome) e uma palavra-passe com pelo menos 6 caracteres e carrega em «Criar conta». Se a esqueceres, fala com o professor.</p>
       </div>
       <div id="on-sala" hidden>
-        <p class="nota">Ligado como <b id="on-eu"></b> · <a href="#" id="b-sair">sair</a></p>
+        <p class="nota">Ligado como <b id="on-eu"></b> <span id="on-eu-elo"></span> · <a href="#" id="b-sair">sair</a></p>
         <div id="on-pedidos"></div>
         <p class="rotulo" style="margin-top:6px">Online agora (<span id="on-n">0</span>)</p>
         <ul id="on-lista"></ul>
@@ -221,6 +230,10 @@
           <select id="ritmo" class="sel" aria-label="Ritmo de jogo (minutos + segundos por lance)"></select>
         </div>
         <p class="nota" id="on-dica">O desafio usa este relógio e o tipo de partida escolhido abaixo.</p>
+        <details id="on-ranking" style="margin-top:8px">
+          <summary class="rotulo" style="cursor:pointer">Ranking (ELO)</summary>
+          <ol id="on-rank" class="lista-rank"></ol>
+        </details>
         <div id="on-decorrer" hidden>
           <p class="rotulo" style="margin-top:8px">A decorrer (<span id="on-nj">0</span>)</p>
           <ul id="on-jogos" class="lista-jogos"></ul>
@@ -275,6 +288,7 @@
         <span class="nota">Tabuleiro:</span>
         <button class="b" id="b-verde" type="button" aria-pressed="true">Verde</button>
         <button class="b" id="b-castanho" type="button" aria-pressed="false">Castanho</button>
+        <button class="b" id="b-som" type="button" aria-pressed="false" title="Som dos lances, das capturas e do xeque (s)" style="margin-left:auto">🔇 Som</button>
       </div>
       <button class="b" id="b-virar" type="button" title="Virar o tabuleiro (v)">⇅ Virar</button>
       <button class="b" id="b-anular" type="button" title="Anular o último lance">↶ Anular lance</button>
@@ -377,6 +391,7 @@ function desenhar() {
   else if (S.on) aviso = (S.on.ve ? "A ver uma partida online · " : "Partida online · ") + aviso;
   else if (ESC.v !== S.v || (ESC.v === "960" && ESC.n !== S.n)) aviso += " A escolha nova vale para a próxima partida: carrega em «Nova partida».";
   $("aviso").textContent = aviso;
+  sons(J.fim || fimOn);
   // lista de lances
   const L = $("lances"); L.innerHTML = "";
   if (!J.SAN.length) L.innerHTML = '<span class="vazio">Ainda não há lances.</span>';
@@ -455,6 +470,44 @@ $("pos960").oninput = e => {
   if (bom) escolher("960", n);
 };
 $("b-nova").onclick = novaPartida;
+// ---------- som: lance, captura, roque, xeque e fim (sintetizados com Web Audio, sem ficheiros) ----------
+let SOM = false, AC = null, somN = null, somFim = false;
+try { SOM = localStorage.getItem("xadrez-som") === "1"; } catch (e) {}
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (AC.state === "suspended") AC.resume(); return AC; }
+function toque(t0, forte = 1) {   // «toc» de madeira: ruído filtrado curto + um grave
+  const a = ac(); if (!a) return; const t = a.currentTime + t0;
+  const n = a.createBuffer(1, Math.floor(a.sampleRate * 0.05), a.sampleRate), d = n.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  const src = a.createBufferSource(); src.buffer = n;
+  const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1700; f.Q.value = 1.2;
+  const g = a.createGain(); g.gain.setValueAtTime(0.5 * forte, t);
+  src.connect(f).connect(g).connect(a.destination); src.start(t);
+  const o = a.createOscillator(), g2 = a.createGain(); o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.08);
+  g2.gain.setValueAtTime(0.35 * forte, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+  o.connect(g2).connect(a.destination); o.start(t); o.stop(t + 0.12);
+}
+function nota(t0, fr, dur = 0.16, vol = 0.18) {
+  const a = ac(); if (!a) return; const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain();
+  o.type = "triangle"; o.frequency.value = fr; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function somLance(san) {
+  if (!SOM) return;
+  if (san.startsWith("O-O")) { toque(0); toque(0.09, 0.8); }          // roque: dois toques
+  else if (san.includes("x")) { toque(0, 1.5); toque(0.05, 0.9); }    // captura: mais forte
+  else toque(0);
+  if (san.includes("+")) { nota(0.1, 880); nota(0.24, 1175); }       // xeque: duas notas a subir
+}
+function somDoFim() { if (SOM) { nota(0.15, 523, 0.3); nota(0.32, 659, 0.3); nota(0.49, 784, 0.5); } }
+// chamado em cada desenho: só toca quando a partida avança um lance (não ao abrir, recarregar ou rever)
+function sons(fim) {
+  if (somN !== null && J.l.length === somN + 1 && J.SAN.length) somLance(J.SAN[J.SAN.length - 1]);
+  if (fim && !somFim && somN !== null) somDoFim();
+  somN = J.l.length; somFim = !!fim;
+}
+function marcarSom() { $("b-som").setAttribute("aria-pressed", SOM); $("b-som").textContent = SOM ? "🔊 Som" : "🔇 Som"; }
+$("b-som").onclick = () => { SOM = !SOM; try { localStorage.setItem("xadrez-som", SOM ? "1" : "0"); } catch (e) {} marcarSom(); if (SOM) { ac(); toque(0); } };
+marcarSom();
 // cores do tabuleiro (verde por omissão; a escolha fica guardada no navegador)
 function cores(v, guardar) {
   $("col-tab").classList.toggle("verde", v === "verde");
@@ -472,7 +525,7 @@ $("b-seg").onclick = () => { const v = (S.ver ?? J.l.length) + 1; S.ver = v >= J
 $("b-fim").onclick = () => { S.ver = null; desenhar(); };
 window.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT") return;
-  const k = { ArrowLeft: "b-ant", ArrowRight: "b-seg", Home: "b-ini", End: "b-fim", v: "b-virar" }[e.key];
+  const k = { ArrowLeft: "b-ant", ArrowRight: "b-seg", Home: "b-ini", End: "b-fim", v: "b-virar", s: "b-som" }[e.key];
   if (k && !$(k).disabled) { e.preventDefault(); $(k).click(); }
 });
 
@@ -556,22 +609,57 @@ const nomeValido = s => /^[\p{L}\p{N} _.-]{2,16}$/u.test(s) && s.trim().length >
 const msg = t => { $("on-msg").textContent = t; };
 const ouvir = (caminho, f) => { const u = FB.m.onValue(FB.r(caminho), f); desligar.push(u); return u; };   // devolve a função que deixa de ouvir
 const estadoEu = () => S.on && S.on.d && !S.on.d.fim && !S.on.ve ? "a jogar" : "livre";
-function publicarEstado() { if (FB && EU) FB.m.update(FB.r("online/" + EU), { estado: estadoEu() }).catch(() => {}); }
+function publicarEstado() { if (FB && EU) FB.m.update(FB.r("online/" + EU), { estado: estadoEu(), ...(PERFIL ? { r: PERFIL.r } : {}) }).catch(() => {}); }
 
-async function entrar(nome) {
-  nome = nome.trim();
+// ---------- contas: alcunha + palavra-passe (Firebase Authentication, email «inventado» a partir da alcunha; sem dados pessoais) ----------
+const ELO0 = 1200, K = 32;   // ELO inicial e fator K (escolhas do utilizador)
+const slug = a => a.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9._-]/g, "");
+const emailDe = a => `${slug(a)}@xadrez-esa.firebaseapp.com`;
+const ERROS_CONTA = {
+  "auth/invalid-credential": "Alcunha ou palavra-passe errada.", "auth/wrong-password": "Alcunha ou palavra-passe errada.",
+  "auth/user-not-found": "Não há nenhuma conta com essa alcunha. Para a criar, carrega em «Criar conta».",
+  "auth/email-already-in-use": "Essa alcunha já está a ser usada. Escolhe outra (ou carrega em «Entrar», se a conta é tua).",
+  "auth/weak-password": "A palavra-passe tem de ter pelo menos 6 caracteres.",
+  "auth/too-many-requests": "Demasiadas tentativas. Espera um pouco e tenta outra vez.",
+  "auth/network-request-failed": "Sem ligação ao servidor. Tenta outra vez." };
+let PERFIL = null, RANK = [];
+async function entrar(nome, senha, criar = false) {
+  nome = (nome || "").trim();
   if (!CFG) { msg("O jogo online ainda não está configurado."); return false; }
   if (!nomeValido(nome)) { msg("A alcunha tem de ter 2 a 16 letras ou algarismos."); return false; }
-  msg("A ligar…");
+  if (!senha || senha.length < 6) { msg("A palavra-passe tem de ter pelo menos 6 caracteres."); return false; }
+  msg(criar ? "A criar a conta…" : "A entrar…");
   try {
     const { m, auth } = await ligarFirebase();
-    EU = (auth.currentUser || (await m.signInAnonymously(auth)).user).uid;
-  } catch (e) { msg("Não foi possível ligar ao servidor. Tenta outra vez."); console.error(e); return false; }
-  NOME = nome; try { localStorage.setItem("xadrez-alcunha", nome); } catch (e) {}
-  const { m, r } = FB, eu = r("online/" + EU);
+    const cred = criar ? await m.createUserWithEmailAndPassword(auth, emailDe(nome), senha) : await m.signInWithEmailAndPassword(auth, emailDe(nome), senha);
+    if (criar) await m.set(FB.r("jogadores/" + cred.user.uid), { nome, r: ELO0, n: 0, v: 0, e: 0, d: 0 });
+    return await abrirSessao(cred.user);
+  } catch (e) { msg(ERROS_CONTA[e.code] || "Não foi possível entrar. Tenta outra vez."); console.info(e.code); return false; }
+}
+// sessão já aberta neste navegador (o Firebase guarda-a): entra sozinho
+async function retomarSessao() {
+  let tinha = false; try { tinha = localStorage.getItem("xadrez-sessao") === "1"; } catch (e) {}
+  if (!CFG || !tinha) return false;
+  const { m, auth } = await ligarFirebase();
+  const u = await new Promise(res => { const parar = m.onAuthStateChanged(auth, x => { parar(); res(x); }); });
+  if (!u || u.isAnonymous) { if (u) await m.signOut(auth); return false; }
+  return abrirSessao(u);
+}
+async function abrirSessao(user) {
+  const { m, r } = FB;
+  EU = user.uid;
+  let p = (await m.get(r("jogadores/" + EU))).val();
+  if (!p) { const nome = (user.email || "").split("@")[0] || "jogador"; p = { nome, r: ELO0, n: 0, v: 0, e: 0, d: 0 }; await m.set(r("jogadores/" + EU), p); }
+  PERFIL = p; NOME = p.nome;
+  try { localStorage.setItem("xadrez-alcunha", NOME); localStorage.setItem("xadrez-sessao", "1"); } catch (e) {}
+  $("senha").value = "";
+  const eu = r("online/" + EU);
+  ouvir("jogadores/" + EU, s => { if (s.val()) { const mudou = !PERFIL || PERFIL.r !== s.val().r; PERFIL = s.val(); if (mudou) publicarEstado(); desenharOnline(); } });
+  desligar.push(m.onValue(m.query(r("jogadores"), m.orderByChild("r"), m.limitToLast(30)), s => {
+    const L = []; s.forEach(c => { L.push({ uid: c.key, ...c.val() }); }); RANK = L.reverse(); desenharOnline(); }));
   ouvir(".info/connected", s => {
     if (s.val() !== true) return;
-    m.onDisconnect(eu).remove().then(() => m.set(eu, { nome: NOME, estado: estadoEu(), desde: m.serverTimestamp() }));
+    m.onDisconnect(eu).remove().then(() => m.set(eu, { nome: NOME, estado: estadoEu(), r: PERFIL ? PERFIL.r : ELO0, desde: m.serverTimestamp() }));
   });
   ouvir("online", s => {
     ONLINE = s.val() || {};
@@ -593,8 +681,10 @@ async function sair() {
   if (ENVIADO) await cancelarDesafio();
   desligar.forEach(f => f()); desligar = [];
   if (FB && EU) await FB.m.remove(FB.r("online/" + EU)).catch(() => {});
-  EU = null; ONLINE = {}; PEDIDOS = {};
-  msg("Usa uma alcunha, não o teu nome.");
+  if (FB) await FB.m.signOut(FB.auth).catch(() => {});   // computadores partilhados: sair fecha a sessão
+  try { localStorage.removeItem("xadrez-sessao"); } catch (e) {}
+  EU = null; ONLINE = {}; PEDIDOS = {}; PERFIL = null; RANK = [];
+  msg("Sessão terminada.");
   desenharOnline();
 }
 
@@ -604,7 +694,7 @@ async function desafiar(uid) {
   ENVIADO = { para: uid, nome: (ONLINE[uid] || {}).nome || "?", ref, aceite: false };
   const ri = ritmoEscolhido();
   ENVIADO.ritmo = ri;
-  await m.set(ref, { nome: NOME, tipo: ESC.v, pos: ESC.n, ritmo: ri, ts: m.serverTimestamp() });
+  await m.set(ref, { nome: NOME, r: PERFIL ? PERFIL.r : ELO0, tipo: ESC.v, pos: ESC.n, ritmo: ri, ts: m.serverTimestamp() });
   m.onDisconnect(ref).remove();
   let parar = () => {};
   const f = s => {
@@ -629,7 +719,7 @@ async function aceitar(de) {
   await Promise.all([
     m.set(r("aDecorrer/" + gid), { brancas: euBrancas ? NOME : d.nome, pretas: euBrancas ? d.nome : NOME, bu: euBrancas ? EU : de, pu: euBrancas ? de : EU, tipo: d.tipo === "960" ? "960" : "classico",
       pos: Number.isInteger(d.pos) ? d.pos : 518, ritmo: d.ritmo || null, criada: m.serverTimestamp() }),
-    m.set(r(`meus/${EU}/${gid}`), true), m.set(r(`meus/${de}/${gid}`), true)]).catch(e => console.error(e));
+    m.set(r(`meus/${EU}/${gid}`), true), m.set(r(`meus/${de}/${gid}`), true)]).catch(e => console.error("índices:", e));
   await m.update(r(`desafios/${EU}/${de}`), { partida: gid });
   // recusa os outros desafios pendentes
   for (const k of Object.keys(PEDIDOS)) if (k !== de) m.remove(r(`desafios/${EU}/${k}`));
@@ -653,18 +743,25 @@ function abrirPartida(gid) {
     S.on.cor = S.on.ve ? null : d.brancas.uid === EU ? "white" : "black";
     if (!antes) S.orient = S.on.cor || "white";
     if (!S.on.ve) for (const p of [d.brancas, d.pretas]) if (p.uid !== EU && !ONLINE[p.uid] && !AUSENTE[p.uid]) AUSENTE[p.uid] = agora();
+    if (!S.on.perfis) {   // ELO dos dois jogadores (e a mudança no fim)
+      S.on.perfis = {};
+      for (const p of [d.brancas, d.pretas]) S.on.pararP = (S.on.pararP || []).concat(ouvir("jogadores/" + p.uid, x => { S.on && (S.on.perfis[p.uid] = x.val()); desenharOnline(); }));
+    }
+    if (d.fim && !S.on.ve) aplicarElo(gid, d);
     if (d.fim && !S.on.ve && JOGOS[gid]) FB.m.remove(FB.r("aDecorrer/" + gid)).catch(() => {});   // acabou: sai da lista «A decorrer»
     S.v = d.tipo; S.n = d.pos;
     J = refazer(lancesDe(d));
-    if (J.fim && !d.fim && !S.on.ve) fimOnline(gid, { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
+    // fim pelo tabuleiro (mate, afogamento…): escreve-o quem SOFREU o último lance — os dados do próprio lance ainda podem estar
+    // por confirmar (transação), e escrever o fim antes de o lance chegar ao servidor fazia-o ser recusado
+    const ultimoBrancas = d.jogo && d.jogo.n % 2 === 1;
+    if (J.fim && !d.fim && !S.on.ve && (ultimoBrancas ? "white" : "black") !== S.on.cor) fimOnline(gid, { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
     if (!antes || !!antes.fim !== !!d.fim) publicarEstado();
     desenhar();
   });
   publicarEstado(); desenhar();
 }
 async function retomarOnline(gid) {
-  let nome = ""; try { nome = localStorage.getItem("xadrez-alcunha") || ""; } catch (e) {}
-  if (!nome || !(await entrar(nome))) { msg("Para voltar à partida, entra com a mesma alcunha."); history.replaceState(null, "", location.pathname + location.search + "#online=" + gid); $("alcunha").dataset.retomar = gid; return; }
+  if (!EU && !(await retomarSessao())) { msg("Para voltar à partida, entra com a tua conta."); history.replaceState(null, "", location.pathname + location.search + "#online=" + gid); $("alcunha").dataset.retomar = gid; return; }
   abrirPartida(gid);
 }
 function jogarOnline(lances) {
@@ -686,7 +783,7 @@ function jogarOnline(lances) {
     if (!res.committed) { J = refazer(lancesDe(S.on.d)); desenhar(); return; }
     if (S.on.d && S.on.d.empate && S.on.d.empate !== EU) m.set(r(`partidas/${gid}/empate`), null);   // jogar recusa o empate proposto
     if (J.fim) fimOnline(gid, { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
-  }).catch(e => { console.error(e); J = refazer(lancesDe(S.on.d)); desenhar(); });
+  }).catch(e => { console.error("lance:", e); J = refazer(lancesDe(S.on.d)); desenhar(); });
 }
 // ---------- relógio ----------
 // tempos que restam agora (ms); o relógio de quem tem a vez corre desde jogo.t (e pára no fim da partida)
@@ -740,6 +837,7 @@ function desistir() {
 }
 function voltarSala() {
   if (S.on.parar) S.on.parar();
+  (S.on.pararP || []).forEach(f => f());
   S.on = null; S.ver = null; S.orient = "white";
   S.v = ESC.v; S.n = ESC.n; J = refazer([]);
   publicarEstado(); desenhar();
@@ -761,7 +859,9 @@ window.desenharOnline = function () {
     const d = S.on.d, J2 = $("on-jogadores"); J2.innerHTML = "";
     for (const [k, cor] of [["brancas", "#fff"], ["pretas", "#222"]]) {
       const p = d[k], eu = p.uid === EU, on = !!ONLINE[p.uid];
-      J2.append(el("div", {}, el("span", { className: "peca", style: `background:${cor}` }), el("span", { textContent: p.nome + (eu ? " (tu)" : "") }),
+      const pf = S.on.perfis && S.on.perfis[p.uid], dl = pf && pf.feitas && pf.feitas[S.on.gid];
+      J2.append(el("div", {}, el("span", { className: "peca", style: `background:${cor}` }), el("span", { textContent: p.nome + (eu ? " (tu)" : "") + (pf ? ` · ${pf.r}` : "") }),
+        dl !== undefined && dl !== null ? el("span", { className: "elo-mudou " + (dl >= 0 ? "mais" : "menos"), textContent: ` (${dl >= 0 ? "+" : "−"}${Math.abs(dl)})` }) : "",
         eu ? "" : el("span", { className: "nota", textContent: on ? " · com ligação" : " · sem ligação" })));
     }
     const emp = $("on-empate"); emp.innerHTML = "";
@@ -776,11 +876,17 @@ window.desenharOnline = function () {
     desenharAusencia();
     return;
   }
+  $("on-eu").textContent = NOME;
+  $("on-eu-elo").textContent = PERFIL ? `(ELO ${PERFIL.r} · ${PERFIL.n || 0} partida${PERFIL.n === 1 ? "" : "s"})` : "";
+  const RK = $("on-rank"); RK.innerHTML = "";
+  RANK.forEach(j => RK.append(el("li", { className: j.uid === EU ? "eu" : "" }, el("span", { className: "elo", textContent: j.r }),
+    `${j.nome} `, el("span", { className: "nota", textContent: `${j.n || 0} p. · ${j.v || 0}V ${j.e || 0}E ${j.d || 0}D` }))));
+  if (!RANK.length) RK.append(el("li", { className: "nota", textContent: "Ainda não há jogadores." }));
   // sala: pedidos recebidos, o desafio enviado e quem está online
   const P = $("on-pedidos"); P.innerHTML = "";
   for (const [de, d] of Object.entries(PEDIDOS)) {
     if (d.partida) continue;
-    P.append(el("div", { className: "pedido" }, el("b", { textContent: d.nome }), ` desafia-te (${descr(d)}).`,
+    P.append(el("div", { className: "pedido" }, el("b", { textContent: d.nome }), (d.r ? ` (${d.r})` : "") + ` desafia-te (${descr(d)}).`,
       el("div", { className: "seg" }, botao("Aceitar", () => aceitar(de)), botao("Recusar", () => recusar(de)))));
   }
   if (ENVIADO) P.append(el("div", { className: "pedido" }, `À espera de que ${ENVIADO.nome} aceite (${descr({ tipo: ESC.v, pos: ESC.n, ritmo: ENVIADO.ritmo })})… `,
@@ -791,7 +897,7 @@ window.desenharOnline = function () {
   if (!outros.length) L.append(el("li", { className: "nota", textContent: "Ainda não está mais ninguém." }));
   for (const [u, o] of outros) {
     const ocupado = o.estado === "a jogar";
-    L.append(el("li", {}, el("span", { className: "ponto" + (ocupado ? " ocupado" : "") }), el("span", { className: "nome", textContent: o.nome }),
+    L.append(el("li", {}, el("span", { className: "ponto" + (ocupado ? " ocupado" : "") }), el("span", { className: "nome", textContent: o.nome + (o.r ? ` · ${o.r}` : "") }),
       ocupado ? el("span", { className: "nota", textContent: "a jogar" }) : botao("Desafiar", () => desafiar(u), !!ENVIADO)));
   }
   // partidas a decorrer (para ver; as minhas não aparecem)
@@ -821,6 +927,24 @@ $("b-reclamar").onclick = () => {
   fimOnline(S.on.gid, { r: ganha === "white" ? "1-0" : "0-1", txt: `${o.nome} saiu da partida: ganham as ${NOMES[ganha]}.` });
 };
 $("b-empate-aus").onclick = () => { const o = S.on.outro; if (o) fimOnline(S.on.gid, { r: "1/2-1/2", txt: `${o.nome} saiu da partida: empate.` }); };
+// ELO: no fim de cada partida, um dos jogadores atualiza os dois (as regras só deixam fazê-lo uma vez por partida, com |Δ| ≤ K)
+async function aplicarElo(g, d) {
+  if (!d || !d.fim || !EU || (d.brancas.uid !== EU && d.pretas.uid !== EU)) return;
+  const { m, r } = FB, A = d.brancas.uid, B = d.pretas.uid;
+  try {
+    const [pa, pb] = (await Promise.all([m.get(r("jogadores/" + A)), m.get(r("jogadores/" + B))])).map(x => x.val());
+    if (!pa || !pb || (pa.feitas && pa.feitas[g] !== undefined) || (pb.feitas && pb.feitas[g] !== undefined)) return;
+    const sa = d.fim.r === "1-0" ? 1 : d.fim.r === "0-1" ? 0 : 0.5;
+    const ea = 1 / (1 + 10 ** ((pb.r - pa.r) / 400)), da = Math.round(K * (sa - ea));
+    const u = {};
+    for (const [uid, p, dl, sc] of [[A, pa, da, sa], [B, pb, -da, 1 - sa]]) {
+      const res = sc === 1 ? "v" : sc === 0 ? "d" : "e";
+      Object.assign(u, { [`jogadores/${uid}/r`]: p.r + dl, [`jogadores/${uid}/n`]: (p.n || 0) + 1, [`jogadores/${uid}/${res}`]: (p[res] || 0) + 1,
+        [`jogadores/${uid}/ultima`]: g, [`jogadores/${uid}/feitas/${g}`]: dl });
+    }
+    await m.update(r("/"), u);
+  } catch (e) { /* o outro jogador já o fez (as regras recusam a segunda vez) */ }
+}
 // limpeza: ao entrar, cada um apaga as suas partidas com mais de 7 dias (e as entradas que já não existem)
 async function limparAntigas() {
   const { m, r } = FB;
@@ -833,21 +957,24 @@ async function limparAntigas() {
         await m.remove(r("aDecorrer/" + g)).catch(() => {});
         await m.remove(r("partidas/" + g));
         await m.remove(r(`meus/${EU}/${g}`));
-      } else if (d.fim) await m.remove(r("aDecorrer/" + g)).catch(() => {});
+      } else if (d.fim) { await m.remove(r("aDecorrer/" + g)).catch(() => {}); await aplicarElo(g, d); }
     }
   } catch (e) { console.error("limpeza:", e); }
 }
-$("b-entrar").onclick = async () => {
+async function botaoEntrar(criar) {
   const g = $("alcunha").dataset.retomar;
-  if (await entrar($("alcunha").value) && g) { delete $("alcunha").dataset.retomar; abrirPartida(g); }
-};
-$("alcunha").onkeydown = e => { if (e.key === "Enter") $("b-entrar").click(); };
+  if (await entrar($("alcunha").value, $("senha").value, criar) && g) { delete $("alcunha").dataset.retomar; abrirPartida(g); }
+}
+$("b-entrar").onclick = () => botaoEntrar(false);
+$("b-criar").onclick = () => botaoEntrar(true);
+$("alcunha").onkeydown = e => { if (e.key === "Enter") $("senha").focus(); };
+$("senha").onkeydown = e => { if (e.key === "Enter") botaoEntrar(false); };
 $("b-sair").onclick = e => { e.preventDefault(); sair(); };
 $("b-empate").onclick = () => FB.m.set(FB.r(`partidas/${S.on.gid}/empate`), EU);
 $("b-desistir").onclick = desistir;
 $("b-sala").onclick = voltarSala;
 try { $("alcunha").value = localStorage.getItem("xadrez-alcunha") || ""; } catch (e) {}
-if (!CFG) { $("on-msg").textContent = "O jogo online ainda não está configurado."; $("b-entrar").disabled = true; }
+if (!CFG) { $("on-msg").textContent = "O jogo online ainda não está configurado."; $("b-entrar").disabled = $("b-criar").disabled = true; }
 
 // ---------- tamanho do tabuleiro: o maior quadrado que cabe ----------
 function ajustar() {
@@ -863,6 +990,7 @@ function ajustar() {
 window.addEventListener("resize", ajustar);
 ajustar();
 lerEndereco();
+if (!location.hash.includes("online=")) retomarSessao().catch(e => console.error(e));   // sessão guardada: entra sozinho
 </script>
 </body>
 </html>

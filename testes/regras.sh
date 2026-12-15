@@ -34,3 +34,18 @@ echo "   (sem partida, só o apagar é permitido) apaga [200]: $(put aDecorrer/z
 echo "jogador põe a partida em meus do outro [200]: $(put meus/$U2/$G 'true' $T1)  estranho põe em meus de U1 [401]: $(put meus/$U1/$G 'true' $T3)"
 echo "estranho lê meus de U2 [401]: $(curl -s -o /dev/null -w "%{http_code}" "$DB/meus/$U2.json?ns=$NS&auth=$T3")  U2 lê os seus [200]: $(curl -s -o /dev/null -w "%{http_code}" "$DB/meus/$U2.json?ns=$NS&auth=$T2")"
 echo "jogador apaga meus do outro [401]: $(put meus/$U2/$G 'null' $T1)  dono apaga [200]: $(put meus/$U2/$G 'null' $T2)"
+# perfis e ELO (jogadores/{uid})
+pat() { curl -s -o /dev/null -w "%{http_code}" -X PATCH -d "$2" "$DB/$1.json?ns=$NS&auth=$3"; }
+echo "U1 cria o seu perfil 1200/0 [200]: $(put jogadores/$U1 '{"nome":"Ana","r":1200,"n":0}' $T1)  U2 cria com 2000 [401]: $(put jogadores/$U2 '{"nome":"Rui","r":2000,"n":0}' $T2)"
+echo "U2 cria o seu [200]: $(put jogadores/$U2 '{"nome":"Rui","r":1200,"n":0}' $T2)  U3 cria o perfil de U1 [401]: $(put jogadores/$U1 '{"nome":"X","r":1200,"n":0}' $T3)"
+E=e$RANDOM
+put partidas/$E "{\"brancas\":{\"uid\":\"$U1\",\"nome\":\"A\"},\"pretas\":{\"uid\":\"$U2\",\"nome\":\"B\"},\"tipo\":\"classico\",\"jogo\":{\"n\":0,\"l\":\"-\"}}" $T1 >/dev/null
+echo "ELO antes do fim da partida [401]: $(pat "" "{\"jogadores/$U1/r\":1216,\"jogadores/$U1/n\":1,\"jogadores/$U1/ultima\":\"$E\",\"jogadores/$U1/feitas/$E\":16}" $T1)"
+put partidas/$E/fim '{"r":"1-0","txt":"x"}' $T2 >/dev/null
+echo "U3 (não jogou) muda ELO [401]: $(pat "" "{\"jogadores/$U1/r\":1216,\"jogadores/$U1/n\":1,\"jogadores/$U1/ultima\":\"$E\",\"jogadores/$U1/feitas/$E\":16}" $T3)"
+echo "Δ de 50 [401]: $(pat "" "{\"jogadores/$U1/r\":1250,\"jogadores/$U1/n\":1,\"jogadores/$U1/ultima\":\"$E\",\"jogadores/$U1/feitas/$E\":50}" $T1)"
+echo "mudar o nome [401]: $(pat "" "{\"jogadores/$U1/nome\":\"Outro\",\"jogadores/$U1/r\":1216,\"jogadores/$U1/n\":1,\"jogadores/$U1/ultima\":\"$E\",\"jogadores/$U1/feitas/$E\":16}" $T1)"
+echo "ELO dos dois depois do fim [200]: $(pat "" "{\"jogadores/$U1/r\":1216,\"jogadores/$U1/n\":1,\"jogadores/$U1/ultima\":\"$E\",\"jogadores/$U1/feitas/$E\":16,\"jogadores/$U2/r\":1184,\"jogadores/$U2/n\":1,\"jogadores/$U2/ultima\":\"$E\",\"jogadores/$U2/feitas/$E\":-16}" $T2)"
+echo "outra vez a mesma partida [401]: $(pat "" "{\"jogadores/$U1/r\":1232,\"jogadores/$U1/n\":2,\"jogadores/$U1/ultima\":\"$E\",\"jogadores/$U1/feitas/$E\":16}" $T1)"
+echo "partida de outros jogadores [401]: $(pat "" "{\"jogadores/$U3/r\":1216,\"jogadores/$U3/n\":1,\"jogadores/$U3/ultima\":\"$E\",\"jogadores/$U3/feitas/$E\":16}" $T1)"
+echo "qualquer um lê o ranking [200]: $(curl -s -o /dev/null -w "%{http_code}" "$DB/jogadores.json?ns=$NS&auth=$T3&orderBy=%22r%22&limitToLast=5")"
