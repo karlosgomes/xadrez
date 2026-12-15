@@ -16,7 +16,7 @@ Plataforma de xadrez para os alunos das turmas e o clube de xadrez da escola (pe
 - Rever: ⏮ ◀ ▶ ⏭, clicar num lance, teclas ←/→/Home/End (`S.ver`; a rever, o tabuleiro não deixa jogar); ↶ anular; ⇅ virar (tecla v).
 - Cores do tabuleiro (pedido do utilizador, 2026-12-15): «Tabuleiro: Verde | Castanho» por cima dos botões de baixo; verde e branco por omissão (#769656 / #eeeed2, SVG em `#col-tab.verde cg-board`), o castanho é o do `chessground.brown.css`; escolha em `localStorage` `xadrez-cores`.
 - Endereço `#960&pos=3&l=c1b3.h7h6&pretas` (recarregar não perde a partida).
-- Tamanho: `ajustar()` põe `--lado` = maior quadrado que cabe (ecrã largo: por baixo do menu, ao lado do painel de 340 px; ao alto: largura).
+- Disposição (pedido do utilizador, 2026-12-15: os cartões não ficarem para baixo): `ajustar()` escolhe a classe do `<html>` e o `--lado` (maior quadrado que cabe entre a faixa e o rodapé, sem rolar a página): `tres` = `#painel-esq` (online, tipo) | tabuleiro | `#painel-dir` (estado, lances, botões), quando sobram 2 × 270 px sem encolher o tabuleiro; `duas` = tabuleiro | os dois painéis empilhados; `uma` (≤ 760 px) = tudo por baixo, a página rola. `--alt` = altura dos painéis: a lista de lances estica e, se faltar espaço, rola o bloco online.
 
 ## Fase 2 (2026-12-15): jogo online
 - Projeto Firebase **`xadrez-esa`** (conta do utilizador, plano Spark; Realtime Database em europe-west1, `https://xadrez-esa-default-rtdb.europe-west1.firebasedatabase.app`; login anónimo ligado; regras publicadas a 2026-12-15). Mudar as regras = editar `database.rules.json`, testar nos emuladores e o utilizador cola-as na consola (Realtime Database → Rules → Publish).

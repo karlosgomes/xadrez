@@ -35,15 +35,30 @@
           --accent: #EE6A24; --hover: #FB9E07; --bom: #2e7d32; --mau: #c62828; }
   html.escuro { --bg: #222222; --ink: #dee2e6; --muted: #aab2bd; --card: #2b2b2b; --line: #444444; --bom: #81c784; --mau: #ef9a9a; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 "Jost", system-ui, sans-serif; }
-  .faixa { background: var(--banner); color: #fff; padding: .9em 0 .8em; }
-  .faixa h1 { max-width: 1200px; margin: 0 auto; padding: 0 16px; color: #fff; font-size: 1.7rem; }
-  main { max-width: 1200px; margin: 0 auto; padding: 16px; box-sizing: border-box;
-         display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 24px; align-items: start; justify-content: center; }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; gap: 14px; padding: 10px; } }
+  .faixa { background: var(--banner); color: #fff; padding: .1em 0 .5em; }
+  .faixa h1 { max-width: 1200px; margin: 0 auto; padding: 0 16px; color: #fff; font-size: 1.5rem; }
+  /* três disposições, escolhidas em ajustar(): «tres» (online e tipo | tabuleiro | jogo), «duas» (tabuleiro | tudo) e «uma» (telemóvel) */
+  main { margin: 0 auto; padding: 12px 16px 6px; box-sizing: border-box; display: grid; gap: 20px; align-items: start; justify-content: center; }
+  .tres main { grid-template-columns: minmax(250px, 340px) var(--lado, 480px) minmax(250px, 340px); }
+  .duas main { grid-template-columns: var(--lado, 480px) minmax(260px, 340px); }
+  .uma main { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 10px; }
+  .lados { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .tres .lados { display: contents; }
+  .tres #painel-esq { order: -1; }
+  /* ao lado do tabuleiro, os cartões têm a altura dele: a lista de lances estica e, se faltar espaço, rola o bloco online */
+  .tres .painel, .duas .lados { height: var(--alt, 480px); overflow-y: auto; }
+  .duas .painel { min-height: 0; }
+  .duas #painel-esq { flex: 0 1 auto; }
+  .duas #painel-dir { flex: 1 0 310px; }
+  .tres .bloco, .duas .bloco { flex: none; }
+  .tres #online, .duas #online { flex: 0 1 auto; min-height: 110px; overflow-y: auto; }
+  .tres #bloco-lances, .duas #bloco-lances { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; }
+  .tres #lances, .duas #lances { flex: 1 1 0; min-height: 0; max-height: none; align-content: start; }
   #col-tab { position: relative; overflow: hidden; }   /* as letras das colunas passavam um pouco para a direita */
   #tabuleiro { width: var(--lado, 480px); height: var(--lado, 480px); }
-  .painel { display: flex; flex-direction: column; gap: 12px; }
-  .bloco { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .painel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .bloco { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  .bloco p:last-child { margin-bottom: 0; }
   .rotulo { color: var(--muted); font-size: .85rem; margin: 0 0 4px; }
   .seg { display: flex; gap: 6px; flex-wrap: wrap; }
   button.b { font: 600 .95rem/1.2 "Jost", system-ui, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
@@ -71,6 +86,7 @@
   .nav { display: flex; gap: 6px; margin-top: 8px; }
   .nav button.b { flex: 1; padding: 4px 0; }
   .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .acoes button.b, #bloco-tipo button.b { padding: 6px 9px; font-size: .9rem; }
   .relogio { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: var(--lado, 480px); box-sizing: border-box;
              height: 40px; padding: 0 10px; margin: 4px 0; border-radius: 6px; background: var(--card); border: 1px solid var(--line); }
   .relogio[hidden] { display: none; }
@@ -103,11 +119,12 @@
   .pedido button.b { padding: 2px 10px; font-size: .85rem; }
   #on-jogadores div { display: flex; align-items: center; gap: 8px; }
   #on-jogadores .peca { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #555; flex: none; }
-  footer { max-width: 1200px; margin: 0 auto; padding: 4px 16px 24px; color: var(--muted); font-size: .8rem; }
+  footer { max-width: 1200px; margin: 0 auto; padding: 0 16px 6px; text-align: center; color: var(--muted); font-size: .8rem; }
   footer a { color: inherit; }
   /* escolha da peça na promoção (por cima do tabuleiro) */
   /* tabuleiro verde e branco (opção «Tabuleiro: Verde | Castanho»; o castanho é o do chessground.brown.css) */
   #col-tab.verde cg-board { background-color: #eeeed2; background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%208%208%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20width%3D%228%22%20height%3D%228%22%20fill%3D%22%23eeeed2%22/%3E%3Cg%20fill%3D%22%23769656%22%3E%3Crect%20x%3D%221%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%220%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%221%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%221%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%222%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%223%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%221%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%224%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%225%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%221%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%223%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%225%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%227%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%220%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%222%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%224%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3Crect%20x%3D%226%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22/%3E%3C/g%3E%3C/svg%3E"); }
+  #tabuleiro coords.files { bottom: 0; }   /* as letras ficavam cortadas em baixo */
   #tabuleiro coords { font-size: max(10px, calc(var(--lado, 480px) / 45)); font-weight: 600; }
   #promo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 20; }
   #promo[hidden] { display: none; }
@@ -206,13 +223,14 @@
     <div class="relogio" id="rel-baixo" hidden><span class="quem"></span><span class="tempo"></span></div>
     <div id="promo" hidden><div class="caixa cg-wrap" id="promo-pecas"></div></div>
   </div>
-  <div class="painel">
+  <div class="lados">
+  <div class="painel" id="painel-esq">
     <div class="bloco" id="online">
       <p class="rotulo">Jogar online</p>
       <div id="on-entrar">
         <div class="linha960" style="margin-top:0">
-          <input id="alcunha" maxlength="16" autocomplete="username" placeholder="Alcunha" aria-label="Alcunha" style="width:9em;text-align:left">
-          <input id="senha" type="password" autocomplete="current-password" placeholder="Palavra-passe" aria-label="Palavra-passe" style="width:9em;text-align:left">
+          <input id="alcunha" maxlength="16" autocomplete="username" placeholder="Alcunha" aria-label="Alcunha" style="flex:1 1 6em;min-width:0;text-align:left">
+          <input id="senha" type="password" autocomplete="current-password" placeholder="Palavra-passe" aria-label="Palavra-passe" style="flex:1 1 6em;min-width:0;text-align:left">
         </div>
         <div class="seg" style="margin-top:6px">
           <button class="b" id="b-entrar" type="button">Entrar</button>
@@ -260,6 +278,7 @@
       <div class="seg">
         <button class="b" id="b-classico" type="button" aria-pressed="true">Clássico</button>
         <button class="b" id="b-960" type="button" aria-pressed="false">Chess960</button>
+        <button class="b" id="b-nova" type="button" style="margin-left:auto">Nova partida</button>
       </div>
       <div class="linha960" id="linha960" hidden>
         <label for="pos960">Posição n.º</label>
@@ -267,15 +286,14 @@
         <button class="b" id="b-sortear" type="button" title="Sortear uma posição inicial">🎲 Sortear</button>
       </div>
       <p class="nota" id="nota960" hidden></p>
-      <div class="seg" style="margin-top:8px">
-        <button class="b" id="b-nova" type="button">Nova partida</button>
-      </div>
     </div>
+  </div>
+  <div class="painel" id="painel-dir">
     <div class="bloco">
       <div id="estado"><span class="vez"></span><span id="estado-txt"></span></div>
       <div class="nota" id="aviso"></div>
     </div>
-    <div class="bloco">
+    <div class="bloco" id="bloco-lances">
       <p class="rotulo">Lances</p>
       <div id="lances"></div>
       <div class="nav">
@@ -297,6 +315,7 @@
       <button class="b" id="b-copiar" type="button" title="Copiar a partida em PGN">📋 Copiar PGN</button>
       <button class="b" id="b-pgn" type="button" title="Descarregar a partida em PGN">⤓ PGN</button>
     </div>
+  </div>
   </div>
 </main>
 <footer>
@@ -1007,13 +1026,20 @@ if (!CFG) { $("on-msg").textContent = "O jogo online ainda não está configurad
 
 // ---------- tamanho do tabuleiro: o maior quadrado que cabe ----------
 function ajustar() {
-  const W = document.documentElement.clientWidth, larga = W > 760;   // clientWidth: sem a barra de deslocamento
-  const topo = $("col-tab").getBoundingClientRect().top + window.scrollY;
-  const comRelogio = !$("rel-cima").hidden;
-  const porAltura = window.innerHeight - (larga ? Math.min(topo, 200) : 0) - 16 - (comRelogio ? 96 : 0);   // o tabuleiro todo à vista, por baixo do menu
-  const porLargura = larga ? Math.min(W - 340 - 24 - 48, 900) : W - 20;
-  const lado = Math.max(240, Math.floor(Math.min(porLargura, larga ? porAltura : porLargura) / 8) * 8);
-  document.documentElement.style.setProperty("--lado", lado + "px");
+  const raiz = document.documentElement, W = raiz.clientWidth, larga = W > 760;   // clientWidth: sem a barra de deslocamento
+  const oito = x => Math.max(240, Math.floor(x / 8) * 8);
+  const rel = $("rel-cima").hidden ? 0 : 96;   // os dois relógios
+  const topo = document.querySelector("main").getBoundingClientRect().top + window.scrollY + 12;
+  const porAltura = window.innerHeight - Math.min(topo, 200) - 6 - document.querySelector("footer").offsetHeight - rel;   // tudo à vista, sem rolar a página
+  let disp = "uma", lado = oito(W - 20);
+  if (larga) {
+    lado = oito(Math.min(porAltura, 900));
+    if (W - lado - 72 >= 2 * 270) disp = "tres";   // sobra espaço para cartões dos dois lados sem encolher o tabuleiro
+    else { disp = "duas"; lado = oito(Math.min(lado, W - 300 - 52)); }
+  }
+  raiz.classList.remove("uma", "duas", "tres"); raiz.classList.add(disp);
+  raiz.style.setProperty("--lado", lado + "px");
+  raiz.style.setProperty("--alt", Math.max(lado + rel, disp === "duas" ? Math.min(porAltura + rel, 860) : 420) + "px");
   cg.redrawAll();
 }
 window.addEventListener("resize", ajustar);
