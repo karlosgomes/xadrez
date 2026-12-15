@@ -49,3 +49,20 @@ echo "ELO dos dois depois do fim [200]: $(pat "" "{\"jogadores/$U1/r\":1216,\"jo
 echo "outra vez a mesma partida [401]: $(pat "" "{\"jogadores/$U1/r\":1232,\"jogadores/$U1/n\":2,\"jogadores/$U1/ultima\":\"$E\",\"jogadores/$U1/feitas/$E\":16}" $T1)"
 echo "partida de outros jogadores [401]: $(pat "" "{\"jogadores/$U3/r\":1216,\"jogadores/$U3/n\":1,\"jogadores/$U3/ultima\":\"$E\",\"jogadores/$U3/feitas/$E\":16}" $T1)"
 echo "qualquer um lê o ranking [200]: $(curl -s -o /dev/null -w "%{http_code}" "$DB/jogadores.json?ns=$NS&auth=$T3&orderBy=%22r%22&limitToLast=5")"
+# pedir para anular (voltar atrás): só o adversário de quem pediu aceita, 1 ou 2 meios-lances, para a mesma posição
+Z=z$RANDOM
+put partidas/$Z "{\"brancas\":{\"uid\":\"$U1\",\"nome\":\"A\"},\"pretas\":{\"uid\":\"$U2\",\"nome\":\"B\"},\"tipo\":\"classico\",\"jogo\":{\"n\":0,\"l\":\"-\"}}" $T1 >/dev/null
+put partidas/$Z/jogo '{"n":1,"l":"-.e2e4"}' $T1 >/dev/null; put partidas/$Z/jogo '{"n":2,"l":"-.e2e4.e7e5"}' $T2 >/dev/null
+echo "anular sem pedido [401]: $(put partidas/$Z/jogo '{"n":1,"l":"-.e2e4"}' $T2)"
+echo "pedido em nome de outro [401]: $(put partidas/$Z/anular "{\"uid\":\"$U2\",\"n\":2}" $T1)  estranho pede [401]: $(put partidas/$Z/anular "{\"uid\":\"$U3\",\"n\":2}" $T3)"
+echo "U1 pede [200]: $(put partidas/$Z/anular "{\"uid\":\"$U1\",\"n\":2}" $T1)"
+echo "quem pediu aceita o próprio pedido [401]: $(put partidas/$Z/jogo '{"n":0,"l":"-"}' $T1)"
+echo "anular 3 meios-lances [401]: $(put partidas/$Z/jogo '{"n":-1,"l":"-"}' $T2)  lances diferentes [401]: $(put partidas/$Z/jogo '{"n":1,"l":"-.d2d4"}' $T2)"
+echo "estranho aceita [401]: $(put partidas/$Z/jogo '{"n":0,"l":"-"}' $T3)"
+echo "U2 aceita (2 meios-lances) [200]: $(pat partidas/$Z '{"jogo":{"n":0,"l":"-"},"anular":null}' $T2)"
+echo "pedido antigo (n errado) aceite [401]: $(put partidas/$Z/anular "{\"uid\":\"$U1\",\"n\":5}" $T1 >/dev/null; put partidas/$Z/jogo '{"n":0,"l":"-"}' $T2)"
+Y=y$RANDOM
+put partidas/$Y "{\"brancas\":{\"uid\":\"$U1\",\"nome\":\"A\"},\"pretas\":{\"uid\":\"$U2\",\"nome\":\"B\"},\"tipo\":\"classico\",\"jogo\":{\"n\":0,\"l\":\"-\"}}" $T1 >/dev/null
+put partidas/$Y/jogo '{"n":1,"l":"-.e2e4"}' $T1 >/dev/null; put partidas/$Y/jogo '{"n":2,"l":"-.e2e4.e7e5"}' $T2 >/dev/null
+put partidas/$Y/anular "{\"uid\":\"$U1\",\"n\":2}" $T1 >/dev/null
+echo "com um pedido aberto, as pretas jogam pelas brancas [401]: $(put partidas/$Y/jogo '{"n":3,"l":"-.e2e4.e7e5.g1f3"}' $T2)"

@@ -22,14 +22,17 @@
         ".write": "auth != null && ((!data.exists() && (newData.child('brancas/uid').val() === auth.uid || newData.child('pretas/uid').val() === auth.uid)) || (!newData.exists() && (data.child('brancas/uid').val() === auth.uid || data.child('pretas/uid').val() === auth.uid) && data.child('criada').val() < now - 604800000))",
         ".validate": "!newData.exists() || newData.hasChildren(['brancas', 'pretas', 'tipo', 'jogo'])",
         "jogo": {
-          ".write": "auth != null && !data.parent().child('fim').exists() && ((data.child('n').val() % 2 === 0 && data.parent().child('brancas/uid').val() === auth.uid) || (data.child('n').val() % 2 === 1 && data.parent().child('pretas/uid').val() === auth.uid))",
-          ".validate": "newData.hasChildren(['n', 'l']) && (!data.exists() || (newData.child('n').val() === data.child('n').val() + 1 && newData.child('l').val().beginsWith(data.child('l').val())))"
+          ".write": "auth != null && !data.parent().child('fim').exists() && (((data.child('n').val() % 2 === 0 && data.parent().child('brancas/uid').val() === auth.uid) || (data.child('n').val() % 2 === 1 && data.parent().child('pretas/uid').val() === auth.uid)) || (data.parent().child('anular').exists() && data.parent().child('anular/uid').val() !== auth.uid && data.parent().child('anular/n').val() === data.child('n').val() && (data.parent().child('brancas/uid').val() === auth.uid || data.parent().child('pretas/uid').val() === auth.uid)))",
+          ".validate": "newData.hasChildren(['n', 'l']) && (!data.exists() || (((data.child('n').val() % 2 === 0 && data.parent().child('brancas/uid').val() === auth.uid) || (data.child('n').val() % 2 === 1 && data.parent().child('pretas/uid').val() === auth.uid)) && newData.child('n').val() === data.child('n').val() + 1 && newData.child('l').val().beginsWith(data.child('l').val())) || ((data.parent().child('anular').exists() && data.parent().child('anular/uid').val() !== auth.uid && data.parent().child('anular/n').val() === data.child('n').val() && (data.parent().child('brancas/uid').val() === auth.uid || data.parent().child('pretas/uid').val() === auth.uid)) && (newData.child('n').val() === data.child('n').val() - 1 || newData.child('n').val() === data.child('n').val() - 2) && newData.child('n').val() >= 0 && data.child('l').val().beginsWith(newData.child('l').val())))"
         },
         "empate": {
           ".write": "auth != null && (data.parent().child('brancas/uid').val() === auth.uid || data.parent().child('pretas/uid').val() === auth.uid)"
         },
         "fim": {
           ".write": "auth != null && !data.exists() && (data.parent().child('brancas/uid').val() === auth.uid || data.parent().child('pretas/uid').val() === auth.uid)"
+        },
+        "anular": {
+          ".write": "auth != null && !data.parent().child('fim').exists() && (data.parent().child('brancas/uid').val() === auth.uid || data.parent().child('pretas/uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)"
         }
       }
     },

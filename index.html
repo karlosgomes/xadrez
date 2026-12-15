@@ -242,11 +242,13 @@
       <div id="on-jogo" hidden>
         <div id="on-jogadores"></div>
         <div id="on-empate" class="nota"></div>
+        <div id="on-anular" class="nota"></div>
         <div id="on-ausente" class="pedido" hidden>
           <span id="on-ausente-txt"></span>
           <div class="seg"><button class="b" id="b-reclamar" type="button">Reclamar vitória</button><button class="b" id="b-empate-aus" type="button">Terminar em empate</button></div>
         </div>
         <div class="seg" style="margin-top:6px">
+          <button class="b" id="b-pedir-anular" type="button" title="Pedir ao adversário para voltar atrás no teu último lance">↶ Pedir para anular</button>
           <button class="b" id="b-empate" type="button">½ Propor empate</button>
           <button class="b" id="b-desistir" type="button">🏳 Desistir</button>
           <button class="b" id="b-sala" type="button" hidden>Voltar à sala</button>
@@ -408,6 +410,7 @@ function desenhar() {
   $("b-ini").disabled = $("b-ant").disabled = v === 0;
   $("b-seg").disabled = $("b-fim").disabled = S.ver === null;
   $("b-anular").disabled = !J.l.length || !!S.on;
+  $("b-anular").hidden = !!S.on;   // online, voltar atrás pede-se ao adversário («↶ Pedir para anular»)
   $("bloco-tipo").hidden = !!S.on;   // numa partida online, o tipo já está decidido
   if (window.desenharOnline) desenharOnline();
   $("b-nova").classList.toggle("forte", !!J.fim || aviso.includes("Nova partida"));
@@ -869,6 +872,17 @@ window.desenharOnline = function () {
     else if (!d.fim && d.empate) emp.append(`${d[d.brancas.uid === d.empate ? "brancas" : "pretas"].nome} propõe empate. `,
       botao("Aceitar", () => fimOnline(S.on.gid, { r: "1/2-1/2", txt: "Empate por acordo." })), " ",
       botao("Recusar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/empate`), null)));
+    // pedido para anular (voltar atrás): só com autorização do adversário
+    const an = d.anular, nAt = d.jogo ? d.jogo.n : 0, valido = !!an && an.n === nAt && !d.fim;
+    if (an && !valido && an.uid === EU) FB.m.set(FB.r(`partidas/${S.on.gid}/anular`), null).catch(() => {});   // já não vale (houve outro lance)
+    const quem = an ? d[d.brancas.uid === an.uid ? "brancas" : "pretas"].nome : "";
+    const AN = $("on-anular"); AN.innerHTML = "";
+    if (valido && an.uid === EU) AN.append("Pediste para voltar atrás. À espera da resposta… ", botao("Cancelar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/anular`), null)));
+    else if (valido && !S.on.ve) AN.append(`${quem} pede para voltar atrás no último lance. `, botao("Aceitar", aceitarAnular), " ",
+      botao("Recusar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/anular`), null)));
+    else if (valido) AN.append(`${quem} pediu para voltar atrás.`);
+    $("b-pedir-anular").hidden = !!d.fim || S.on.ve;
+    $("b-pedir-anular").disabled = valido || quantosAnular(nAt, S.on.cor) === 0;
     $("b-empate").hidden = $("b-desistir").hidden = !!d.fim || S.on.ve;
     $("b-empate").disabled = !!d.empate;
     $("b-sala").hidden = !d.fim && !S.on.ve;
@@ -971,6 +985,21 @@ $("alcunha").onkeydown = e => { if (e.key === "Enter") $("senha").focus(); };
 $("senha").onkeydown = e => { if (e.key === "Enter") botaoEntrar(false); };
 $("b-sair").onclick = e => { e.preventDefault(); sair(); };
 $("b-empate").onclick = () => FB.m.set(FB.r(`partidas/${S.on.gid}/empate`), EU);
+// voltar atrás: quantos meios-lances se anulam para ficar outra vez na vez de quem pediu (o seu último lance e, se o outro já respondeu, também essa resposta)
+function quantosAnular(n, cor) {
+  if (!n || !cor) return 0;
+  const ultimoBrancas = n % 2 === 1;
+  return (ultimoBrancas ? "white" : "black") === cor ? 1 : n >= 2 ? 2 : 0;
+}
+$("b-pedir-anular").onclick = () => { const d = S.on.d; if (d && d.jogo) FB.m.set(FB.r(`partidas/${S.on.gid}/anular`), { uid: EU, n: d.jogo.n }); };
+function aceitarAnular() {
+  const d = S.on.d, an = d && d.anular; if (!an || !d.jogo || an.n !== d.jogo.n) return;
+  const corPediu = d.brancas.uid === an.uid ? "white" : "black", k = quantosAnular(d.jogo.n, corPediu); if (!k) return;
+  const lances = lancesDe(d).slice(0, d.jogo.n - k);
+  const novo = { n: d.jogo.n - k, l: ["-", ...lances].join(".") };
+  if (d.relogio) { const T = tempos(); Object.assign(novo, { w: T.w, b: T.b, t: FB.m.serverTimestamp() }); }   // o tempo gasto não volta
+  FB.m.update(FB.r("partidas/" + S.on.gid), { jogo: novo, anular: null }).catch(e => console.error("anular:", e));
+}
 $("b-desistir").onclick = desistir;
 $("b-sala").onclick = voltarSala;
 try { $("alcunha").value = localStorage.getItem("xadrez-alcunha") || ""; } catch (e) {}
