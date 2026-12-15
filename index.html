@@ -71,6 +71,19 @@
   .nav { display: flex; gap: 6px; margin-top: 8px; }
   .nav button.b { flex: 1; padding: 4px 0; }
   .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+  #on-lista { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+  #on-lista li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  #on-lista li:last-child { border-bottom: 0; }
+  #on-lista .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #on-lista button.b { padding: 2px 10px; font-size: .85rem; }
+  .ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--bom); flex: none; display: inline-block; }
+  .ponto.ocupado { background: var(--hover); }
+  .ponto.fora { background: var(--muted); }
+  .pedido { background: var(--bg); border: 1px solid var(--hover); border-radius: 6px; padding: 6px 8px; margin: 6px 0; font-size: .92rem; }
+  .pedido .seg { margin-top: 4px; }
+  .pedido button.b { padding: 2px 10px; font-size: .85rem; }
+  #on-jogadores div { display: flex; align-items: center; gap: 8px; }
+  #on-jogadores .peca { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #555; flex: none; }
   footer { max-width: 1200px; margin: 0 auto; padding: 4px 16px 24px; color: var(--muted); font-size: .8rem; }
   footer a { color: inherit; }
   /* escolha da peça na promoção (por cima do tabuleiro) */
@@ -170,7 +183,33 @@
     <div id="promo" hidden><div class="caixa cg-wrap" id="promo-pecas"></div></div>
   </div>
   <div class="painel">
-    <div class="bloco">
+    <div class="bloco" id="online">
+      <p class="rotulo">Jogar online</p>
+      <div id="on-entrar">
+        <div class="linha960" style="margin-top:0">
+          <input id="alcunha" maxlength="16" autocomplete="off" placeholder="A tua alcunha" aria-label="A tua alcunha" style="width:10em;text-align:left">
+          <button class="b" id="b-entrar" type="button">Entrar</button>
+        </div>
+        <p class="nota" id="on-msg">Usa uma alcunha, não o teu nome.</p>
+      </div>
+      <div id="on-sala" hidden>
+        <p class="nota">Ligado como <b id="on-eu"></b> · <a href="#" id="b-sair">sair</a></p>
+        <div id="on-pedidos"></div>
+        <p class="rotulo" style="margin-top:6px">Online agora (<span id="on-n">0</span>)</p>
+        <ul id="on-lista"></ul>
+        <p class="nota" id="on-dica">O desafio usa o tipo de partida escolhido abaixo.</p>
+      </div>
+      <div id="on-jogo" hidden>
+        <div id="on-jogadores"></div>
+        <div id="on-empate" class="nota"></div>
+        <div class="seg" style="margin-top:6px">
+          <button class="b" id="b-empate" type="button">½ Propor empate</button>
+          <button class="b" id="b-desistir" type="button">🏳 Desistir</button>
+          <button class="b" id="b-sala" type="button" hidden>Voltar à sala</button>
+        </div>
+      </div>
+    </div>
+    <div class="bloco" id="bloco-tipo">
       <p class="rotulo">Tipo de partida</p>
       <div class="seg">
         <button class="b" id="b-classico" type="button" aria-pressed="true">Clássico</button>
@@ -214,6 +253,7 @@
 <script type="module">
 import { Chessground, Chess, normalizeMove, parseFen, makeFen, INITIAL_FEN, makeSan,
          parseSquare, makeSquare, parseUci, makeUci, chessgroundDests } from "./lib/xadrez-libs.js";
+import FB_CONFIG from "./firebase-config.js";
 
 const $ = id => document.getElementById(id);
 
@@ -233,7 +273,7 @@ const fen960 = n => { const r = fila960(n); return `${r.toLowerCase()}/pppppppp/
 
 // ---------- estado ----------
 // S.v: "classico" | "960"; S.n: posição do 960; S.l: lances em UCI; S.ver: null (a jogar) ou n.º de lances mostrados
-const S = { v: "classico", n: 518, l: [], ver: null, orient: "white" };
+const S = { v: "classico", n: 518, l: [], ver: null, orient: "white", on: null };   // on: partida online {gid, cor, d}
 const ESC = { v: "classico", n: 518 };      // o que está escolhido no painel (vale para a próxima partida)
 
 const fenInicial = () => S.v === "960" ? fen960(S.n) : INITIAL_FEN;
@@ -279,7 +319,8 @@ const cg = Chessground($("tabuleiro"), {
 });
 
 function desenhar() {
-  const n = S.ver ?? J.l.length, pos = J.P[n], aJogar = S.ver === null && !J.fim;
+  const fimOn = S.on && S.on.d && S.on.d.fim;
+  const n = S.ver ?? J.l.length, pos = J.P[n], aJogar = S.ver === null && !J.fim && !fimOn && (!S.on || (S.on.d && pos.turn === S.on.cor));
   const ult = n > 0 ? parseUci(J.l[n - 1]) : null;
   cg.set({
     fen: makeFen(pos.toSetup()), orientation: S.orient, turnColor: pos.turn,
@@ -289,12 +330,14 @@ function desenhar() {
   });
   // estado
   const e = $("estado"), vez = e.querySelector(".vez");
-  e.classList.toggle("fim", !!J.fim);
+  e.classList.toggle("fim", !!(J.fim || fimOn));
   vez.style.background = pos.turn === "white" ? "#fff" : "#222";
-  $("estado-txt").textContent = J.fim && S.ver === null ? J.fim.txt
+  $("estado-txt").textContent = fimOn && S.ver === null ? fimOn.txt : J.fim && S.ver === null ? J.fim.txt
+    : S.on && S.on.d ? (pos.turn === S.on.cor ? "É a tua vez" : `Vez de ${S.on.d[pos.turn === "white" ? "brancas" : "pretas"].nome}`) + (pos.isCheck() ? " — xeque!" : ".")
     : `Jogam as ${NOMES[pos.turn]}` + (pos.isCheck() ? " — xeque!" : ".");
   let aviso = S.v === "960" ? `Chess960, posição n.º ${S.n}.` : "Xadrez clássico.";
   if (S.ver !== null) aviso = (S.ver === 0 ? "A rever: posição inicial." : `A rever: posição depois de ${Math.ceil(S.ver / 2)}.${S.ver % 2 ? "" : ".."} ${sanPT(J.SAN[S.ver - 1])}.`) + " ⏭ volta ao jogo.";
+  else if (S.on) aviso = "Partida online · " + aviso;
   else if (ESC.v !== S.v || (ESC.v === "960" && ESC.n !== S.n)) aviso += " A escolha nova vale para a próxima partida: carrega em «Nova partida».";
   $("aviso").textContent = aviso;
   // lista de lances
@@ -312,7 +355,9 @@ function desenhar() {
   const v = S.ver ?? J.l.length;
   $("b-ini").disabled = $("b-ant").disabled = v === 0;
   $("b-seg").disabled = $("b-fim").disabled = S.ver === null;
-  $("b-anular").disabled = !J.l.length;
+  $("b-anular").disabled = !J.l.length || !!S.on;
+  $("bloco-tipo").hidden = !!S.on;   // numa partida online, o tipo já está decidido
+  if (window.desenharOnline) desenharOnline();
   $("b-nova").classList.toggle("forte", !!J.fim || aviso.includes("Nova partida"));
   escreverEndereco();
 }
@@ -327,6 +372,7 @@ function aoMover(orig, dest) {
 }
 function jogar(mv) {
   if (!J.pos.isLegal(mv)) { desenhar(); return; }
+  if (S.on) return jogarOnline([...J.l, makeUci(mv)]);
   J = refazer([...J.l, makeUci(mv)]);
   S.ver = null;
   desenhar();
@@ -387,8 +433,8 @@ window.addEventListener("keydown", e => {
 // ---------- PGN ----------
 function pgn() {
   const d = new Date(), dt = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
-  const r = J.fim ? J.fim.r : "*";
-  const H = [["Event", "Partida amigável"], ["Site", "https://karlosgomes.github.io/xadrez/"], ["Date", dt], ["White", "Brancas"], ["Black", "Pretas"], ["Result", r]];
+  const r = S.on && S.on.d && S.on.d.fim ? S.on.d.fim.r : J.fim ? J.fim.r : "*";
+  const H = [["Event", "Partida amigável"], ["Site", "https://karlosgomes.github.io/xadrez/"], ["Date", dt], ["White", S.on && S.on.d ? S.on.d.brancas.nome : "Brancas"], ["Black", S.on && S.on.d ? S.on.d.pretas.nome : "Pretas"], ["Result", S.on && S.on.d && S.on.d.fim ? S.on.d.fim.r : r]];
   if (S.v === "960") H.push(["Variant", "Chess960"], ["SetUp", "1"], ["FEN", fen960(S.n)]);
   let corpo = "";
   J.SAN.forEach((s, i) => { corpo += (i % 2 === 0 ? `${i / 2 + 1}. ` : "") + s + " "; });
@@ -407,6 +453,7 @@ $("b-pgn").onclick = () => {
 
 // ---------- endereço: #960&pos=123&l=e2e4.e7e5 (recarregar a página não perde a partida) ----------
 function escreverEndereco() {
+  if (S.on) { history.replaceState(null, "", "#online=" + S.on.gid); return; }
   const p = [];
   if (S.v === "960") p.push("960", "pos=" + S.n);
   if (J.l.length) p.push("l=" + J.l.join("."));
@@ -415,6 +462,7 @@ function escreverEndereco() {
 }
 function lerEndereco() {
   const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("online")) { if (!S.on || S.on.gid !== h.get("online")) retomarOnline(h.get("online")); return; }
   const n = Number(h.get("pos"));
   S.v = ESC.v = h.has("960") ? "960" : "classico";
   S.n = ESC.n = Number.isInteger(n) && n >= 0 && n <= 959 && h.has("pos") ? n : 518;
@@ -424,6 +472,200 @@ function lerEndereco() {
   marcarTipo(); desenhar();
 }
 window.addEventListener("hashchange", lerEndereco);
+
+// =====================================================================================
+// ---------- jogo online (Firebase Realtime Database + autenticação anónima) ----------
+// online/{uid} = {nome, estado: "livre" | "a jogar"} (apaga-se sozinho ao sair: onDisconnect)
+// desafios/{para}/{de} = {nome, tipo, pos} → quem aceita cria partidas/{gid} e escreve aí «partida»
+// partidas/{gid} = {brancas: {uid, nome}, pretas, tipo, pos, jogo: {n, l}, empate: uid, fim: {r, txt}}
+// regras em database.rules.json; ?emulador liga aos emuladores locais (testes)
+let FB = null, EU = null, NOME = "", ONLINE = {}, PEDIDOS = {}, ENVIADO = null, desligar = [];
+const EMU = new URLSearchParams(location.search).has("emulador");
+const CFG = EMU ? { apiKey: "demo-chave", projectId: "demo-xadrez", databaseURL: "https://demo-xadrez-default-rtdb.firebaseio.com" } : FB_CONFIG;
+
+async function ligarFirebase() {
+  if (FB) return FB;
+  const m = await import("./lib/firebase-libs.js");
+  const app = m.initializeApp(CFG), auth = m.getAuth(app), db = m.getDatabase(app);
+  if (EMU) { m.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); m.connectDatabaseEmulator(db, "127.0.0.1", 9000); }
+  FB = { m, auth, db, r: caminho => m.ref(db, caminho) };
+  return FB;
+}
+const nomeValido = s => /^[\p{L}\p{N} _.-]{2,16}$/u.test(s) && s.trim().length >= 2;
+const msg = t => { $("on-msg").textContent = t; };
+const ouvir = (caminho, f) => { const u = FB.m.onValue(FB.r(caminho), f); desligar.push(u); return u; };   // devolve a função que deixa de ouvir
+const estadoEu = () => S.on && S.on.d && !S.on.d.fim ? "a jogar" : "livre";
+function publicarEstado() { if (FB && EU) FB.m.update(FB.r("online/" + EU), { estado: estadoEu() }).catch(() => {}); }
+
+async function entrar(nome) {
+  nome = nome.trim();
+  if (!CFG) { msg("O jogo online ainda não está configurado."); return false; }
+  if (!nomeValido(nome)) { msg("A alcunha tem de ter 2 a 16 letras ou algarismos."); return false; }
+  msg("A ligar…");
+  try {
+    const { m, auth } = await ligarFirebase();
+    EU = (auth.currentUser || (await m.signInAnonymously(auth)).user).uid;
+  } catch (e) { msg("Não foi possível ligar ao servidor. Tenta outra vez."); console.error(e); return false; }
+  NOME = nome; try { localStorage.setItem("xadrez-alcunha", nome); } catch (e) {}
+  const { m, r } = FB, eu = r("online/" + EU);
+  ouvir(".info/connected", s => {
+    if (s.val() !== true) return;
+    m.onDisconnect(eu).remove().then(() => m.set(eu, { nome: NOME, estado: estadoEu(), desde: m.serverTimestamp() }));
+  });
+  ouvir("online", s => { ONLINE = s.val() || {}; desenharOnline(); });
+  ouvir("desafios/" + EU, s => { PEDIDOS = s.val() || {}; desenharOnline(); });
+  $("on-eu").textContent = NOME;
+  desenharOnline();
+  return true;
+}
+async function sair() {
+  if (S.on) return;
+  if (ENVIADO) await cancelarDesafio();
+  desligar.forEach(f => f()); desligar = [];
+  if (FB && EU) await FB.m.remove(FB.r("online/" + EU)).catch(() => {});
+  EU = null; ONLINE = {}; PEDIDOS = {};
+  msg("Usa uma alcunha, não o teu nome.");
+  desenharOnline();
+}
+
+// ---------- desafios ----------
+async function desafiar(uid) {
+  const { m, r } = FB, ref = r(`desafios/${uid}/${EU}`);
+  ENVIADO = { para: uid, nome: (ONLINE[uid] || {}).nome || "?", ref, aceite: false };
+  await m.set(ref, { nome: NOME, tipo: ESC.v, pos: ESC.n, ts: m.serverTimestamp() });
+  m.onDisconnect(ref).remove();
+  let parar = () => {};
+  const f = s => {
+    const d = s.val();
+    if (!ENVIADO || ENVIADO.ref !== ref) return;
+    if (!d) { const nome = ENVIADO.nome, foi = ENVIADO.cancelado; parar(); ENVIADO = null; if (!foi) aviso(`${nome} recusou o desafio.`); desenharOnline(); return; }
+    if (d.partida) { ENVIADO.cancelado = true; parar(); m.onDisconnect(ref).cancel(); m.remove(ref); ENVIADO = null; abrirPartida(d.partida); }
+  };
+  parar = m.onValue(ref, f);
+  desenharOnline();
+}
+async function cancelarDesafio() { if (!ENVIADO) return; ENVIADO.cancelado = true; await FB.m.remove(ENVIADO.ref); }
+async function aceitar(de) {
+  const { m, r } = FB, d = PEDIDOS[de]; if (!d) return;
+  const gid = m.push(r("partidas")).key, eu = { uid: EU, nome: NOME }, ele = { uid: de, nome: d.nome };
+  const euBrancas = Math.random() < 0.5;   // cores sorteadas
+  await m.set(r("partidas/" + gid), { brancas: euBrancas ? eu : ele, pretas: euBrancas ? ele : eu, tipo: d.tipo === "960" ? "960" : "classico",
+    pos: Number.isInteger(d.pos) ? d.pos : 518, jogo: { n: 0, l: "-" }, criada: m.serverTimestamp() });
+  await m.update(r(`desafios/${EU}/${de}`), { partida: gid });
+  // recusa os outros desafios pendentes
+  for (const k of Object.keys(PEDIDOS)) if (k !== de) m.remove(r(`desafios/${EU}/${k}`));
+  setTimeout(() => m.remove(r(`desafios/${EU}/${de}`)), 3000);
+  abrirPartida(gid);
+}
+const recusar = de => FB.m.remove(FB.r(`desafios/${EU}/${de}`));
+
+// ---------- partida ----------
+// os lances ficam em jogo.l como "-.e2e4.e7e5" (o «-» inicial evita uma string vazia)
+const lancesDe = d => (d && d.jogo && d.jogo.l || "").split(".").filter(x => x && x !== "-");
+function abrirPartida(gid) {
+  S.on = { gid, cor: null, d: null }; S.ver = null;
+  S.on.parar = ouvir("partidas/" + gid, s => {
+    const d = s.val(); if (!d || !S.on || S.on.gid !== gid) return;
+    const antes = S.on.d;
+    S.on.d = d; S.on.cor = d.brancas.uid === EU ? "white" : "black";
+    if (!antes) S.orient = S.on.cor;
+    S.v = d.tipo; S.n = d.pos;
+    J = refazer(lancesDe(d));
+    if (J.fim && !d.fim) FB.m.set(FB.r(`partidas/${gid}/fim`), { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
+    if (!antes || !!antes.fim !== !!d.fim) publicarEstado();
+    desenhar();
+  });
+  publicarEstado(); desenhar();
+}
+async function retomarOnline(gid) {
+  let nome = ""; try { nome = localStorage.getItem("xadrez-alcunha") || ""; } catch (e) {}
+  if (!nome || !(await entrar(nome))) { msg("Para voltar à partida, entra com a mesma alcunha."); history.replaceState(null, "", location.pathname + location.search + "#online=" + gid); $("alcunha").dataset.retomar = gid; return; }
+  abrirPartida(gid);
+}
+function jogarOnline(lances) {
+  const { m, r } = FB, gid = S.on.gid, n = lances.length;
+  J = refazer(lances); S.ver = null; desenhar();          // mostra já o lance
+  m.runTransaction(r(`partidas/${gid}/jogo`), cur => {
+    if (!cur || cur.n !== n - 1) return;                   // alguém jogou entretanto: desiste
+    return { n, l: "-." + lances.join(".") };
+  }).then(res => {
+    if (!res.committed) { J = refazer(lancesDe(S.on.d)); desenhar(); return; }
+    if (S.on.d && S.on.d.empate && S.on.d.empate !== EU) m.set(r(`partidas/${gid}/empate`), null);   // jogar recusa o empate proposto
+    if (J.fim) m.set(r(`partidas/${gid}/fim`), { r: J.fim.r, txt: J.fim.txt }).catch(() => {});
+  }).catch(e => { console.error(e); J = refazer(lancesDe(S.on.d)); desenhar(); });
+}
+function desistir() {
+  const b = $("b-desistir");
+  if (!b.dataset.confirma) { b.dataset.confirma = 1; b.textContent = "Confirmar desistência"; setTimeout(() => { delete b.dataset.confirma; b.textContent = "🏳 Desistir"; }, 4000); return; }
+  delete b.dataset.confirma; b.textContent = "🏳 Desistir";
+  const outra = S.on.cor === "white" ? "black" : "white";
+  FB.m.set(FB.r(`partidas/${S.on.gid}/fim`), { r: outra === "white" ? "1-0" : "0-1", txt: `${NOME} desistiu: ganham as ${NOMES[outra]}.` });
+}
+function voltarSala() {
+  S.on.parar();
+  S.on = null; S.ver = null; S.orient = "white";
+  S.v = ESC.v; S.n = ESC.n; J = refazer([]);
+  publicarEstado(); desenhar();
+}
+function aviso(t) { $("on-msg").textContent = t; $("aviso").textContent = t; }
+
+// ---------- desenho do bloco online ----------
+function el(tag, props = {}, ...filhos) { const e = document.createElement(tag); Object.assign(e, props); e.append(...filhos); return e; }
+function botao(txt, f, des = false) { return el("button", { className: "b", type: "button", textContent: txt, disabled: des, onclick: f }); }
+const descr = d => d.tipo === "960" ? `Chess960 n.º ${d.pos}` : "clássico";
+window.desenharOnline = function () {
+  const ligado = !!EU;
+  $("on-entrar").hidden = ligado;
+  $("on-sala").hidden = !ligado || !!S.on;
+  $("on-jogo").hidden = !S.on || !S.on.d;
+  if (!ligado) return;
+  if (S.on && S.on.d) {
+    const d = S.on.d, J2 = $("on-jogadores"); J2.innerHTML = "";
+    for (const [k, cor] of [["brancas", "#fff"], ["pretas", "#222"]]) {
+      const p = d[k], eu = p.uid === EU, on = !!ONLINE[p.uid];
+      J2.append(el("div", {}, el("span", { className: "peca", style: `background:${cor}` }), el("span", { textContent: p.nome + (eu ? " (tu)" : "") }),
+        eu ? "" : el("span", { className: "nota", textContent: on ? " · ligado" : " · desligado" })));
+    }
+    const emp = $("on-empate"); emp.innerHTML = "";
+    if (!d.fim && d.empate === EU) emp.append("Propuseste empate. À espera da resposta…");
+    else if (!d.fim && d.empate) emp.append(`${d[d.brancas.uid === d.empate ? "brancas" : "pretas"].nome} propõe empate. `,
+      botao("Aceitar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/fim`), { r: "1/2-1/2", txt: "Empate por acordo." })), " ",
+      botao("Recusar", () => FB.m.set(FB.r(`partidas/${S.on.gid}/empate`), null)));
+    $("b-empate").hidden = $("b-desistir").hidden = !!d.fim;
+    $("b-empate").disabled = !!d.empate;
+    $("b-sala").hidden = !d.fim;
+    return;
+  }
+  // sala: pedidos recebidos, o desafio enviado e quem está online
+  const P = $("on-pedidos"); P.innerHTML = "";
+  for (const [de, d] of Object.entries(PEDIDOS)) {
+    if (d.partida) continue;
+    P.append(el("div", { className: "pedido" }, el("b", { textContent: d.nome }), ` desafia-te (${descr(d)}).`,
+      el("div", { className: "seg" }, botao("Aceitar", () => aceitar(de)), botao("Recusar", () => recusar(de)))));
+  }
+  if (ENVIADO) P.append(el("div", { className: "pedido" }, `À espera de que ${ENVIADO.nome} aceite (${descr({ tipo: ESC.v, pos: ESC.n })})… `,
+    el("div", { className: "seg" }, botao("Cancelar", cancelarDesafio))));
+  const L = $("on-lista"); L.innerHTML = "";
+  const outros = Object.entries(ONLINE).filter(([u]) => u !== EU).sort((a, b) => (a[1].nome || "").localeCompare(b[1].nome || "", "pt"));
+  $("on-n").textContent = outros.length;
+  if (!outros.length) L.append(el("li", { className: "nota", textContent: "Ainda não está mais ninguém." }));
+  for (const [u, o] of outros) {
+    const ocupado = o.estado === "a jogar";
+    L.append(el("li", {}, el("span", { className: "ponto" + (ocupado ? " ocupado" : "") }), el("span", { className: "nome", textContent: o.nome }),
+      ocupado ? el("span", { className: "nota", textContent: "a jogar" }) : botao("Desafiar", () => desafiar(u), !!ENVIADO)));
+  }
+};
+$("b-entrar").onclick = async () => {
+  const g = $("alcunha").dataset.retomar;
+  if (await entrar($("alcunha").value) && g) { delete $("alcunha").dataset.retomar; abrirPartida(g); }
+};
+$("alcunha").onkeydown = e => { if (e.key === "Enter") $("b-entrar").click(); };
+$("b-sair").onclick = e => { e.preventDefault(); sair(); };
+$("b-empate").onclick = () => FB.m.set(FB.r(`partidas/${S.on.gid}/empate`), EU);
+$("b-desistir").onclick = desistir;
+$("b-sala").onclick = voltarSala;
+try { $("alcunha").value = localStorage.getItem("xadrez-alcunha") || ""; } catch (e) {}
+if (!CFG) { $("on-msg").textContent = "O jogo online ainda não está configurado."; $("b-entrar").disabled = true; }
 
 // ---------- tamanho do tabuleiro: o maior quadrado que cabe ----------
 function ajustar() {

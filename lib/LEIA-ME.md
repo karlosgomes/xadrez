@@ -3,6 +3,8 @@
 - `xadrez-libs.js` — um só módulo ES, minificado, com:
   - **chessops 0.15.2** (regras, Chess960, SAN, FEN) — https://github.com/niklasf/chessops — GPL-3.0-or-later;
   - **@lichess-org/chessground 10.5.0** (tabuleiro) — https://github.com/lichess-org/chessground — GPL-3.0-or-later.
+- `firebase-libs.js` — **Firebase JS SDK 13.5.1** (app, auth, database), Apache-2.0, carregado só no jogo online; feito da mesma maneira a partir de `entrada-fb.js`:
+  `export { initializeApp } from 'firebase/app'; export { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } from 'firebase/auth'; export { getDatabase, ref, child, set, update, remove, push, get, onValue, off, onDisconnect, serverTimestamp, runTransaction, connectDatabaseEmulator } from 'firebase/database';`
 - `chessground.base.css`, `chessground.brown.css`, `chessground.cburnett.css` — copiados de `@lichess-org/chessground/assets/` (peças cburnett e tabuleiro castanho, em SVG embutido).
 
 Ficam no repositório (e não num CDN) para a app funcionar mesmo que um CDN falhe na rede da escola e para as versões não mudarem sozinhas.

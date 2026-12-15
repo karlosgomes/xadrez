@@ -1,0 +1,24 @@
+NS=${NS:-demo-xadrez-default-rtdb}
+A=http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo; DB="http://127.0.0.1:9000"
+tok() { curl -s -X POST -H 'Content-Type: application/json' -d '{"returnSecureToken":true}' "$A" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['idToken'],d['localId'])"; }
+read T1 U1 < <(tok); read T2 U2 < <(tok); read T3 U3 < <(tok)
+G=t$RANDOM
+put() { curl -s -o /dev/null -w "%{http_code}" -X PUT -d "$2" "$DB/$1.json?ns=$NS&auth=$3"; }
+echo "cria partida (U1 brancas) [200]: $(put partidas/$G "{\"brancas\":{\"uid\":\"$U1\",\"nome\":\"A\"},\"pretas\":{\"uid\":\"$U2\",\"nome\":\"B\"},\"tipo\":\"classico\",\"pos\":518,\"jogo\":{\"n\":0,\"l\":\"-\"}}" $T1)"
+echo "estranho cria partida com outros [401]: $(put partidas/x$G "{\"brancas\":{\"uid\":\"$U1\",\"nome\":\"A\"},\"pretas\":{\"uid\":\"$U2\",\"nome\":\"B\"},\"tipo\":\"classico\",\"jogo\":{\"n\":0,\"l\":\"-\"}}" $T3)"
+echo "pretas jogam fora de vez [401]: $(put partidas/$G/jogo '{"n":1,"l":"-.e7e5"}' $T2)"
+echo "brancas jogam [200]: $(put partidas/$G/jogo '{"n":1,"l":"-.e2e4"}' $T1)"
+echo "pretas saltam n [401]: $(put partidas/$G/jogo '{"n":3,"l":"-.e2e4.e7e5"}' $T2)"
+echo "pretas reescrevem lances [401]: $(put partidas/$G/jogo '{"n":2,"l":"-.d2d4.e7e5"}' $T2)"
+echo "pretas jogam [200]: $(put partidas/$G/jogo '{"n":2,"l":"-.e2e4.e7e5"}' $T2)"
+echo "estranho lê partida [401]: $(curl -s -o /dev/null -w "%{http_code}" "$DB/partidas/$G.json?ns=$NS&auth=$T3")"
+echo "estranho escreve fim [401]: $(put partidas/$G/fim '{"r":"1-0","txt":"x"}' $T3)"
+echo "estranho apaga partida [401]: $(put partidas/$G 'null' $T3)"
+echo "jogador apaga partida [401]: $(put partidas/$G 'null' $T1)"
+echo "fim [200]: $(put partidas/$G/fim '{"r":"1-0","txt":"x"}' $T2) segundo fim [401]: $(put partidas/$G/fim '{"r":"0-1","txt":"y"}' $T1)"
+echo "jogar depois do fim [401]: $(put partidas/$G/jogo '{"n":3,"l":"-.e2e4.e7e5.g1f3"}' $T1)"
+echo "U3 escreve online de U1 [401]: $(put online/$U1 '{"nome":"xx","estado":"livre"}' $T3)"
+echo "U3 escreve o seu online [200]: $(put online/$U3 '{"nome":"xx","estado":"livre"}' $T3) alcunha de 1 letra [401]: $(put online/$U3 '{"nome":"x","estado":"livre"}' $T3)"
+echo "sem login lê online [401]: $(curl -s -o /dev/null -w "%{http_code}" "$DB/online.json?ns=$NS")"
+echo "U3 lê desafios de U1 [401]: $(curl -s -o /dev/null -w "%{http_code}" "$DB/desafios/$U1.json?ns=$NS&auth=$T3")"
+echo "U3 desafia U1 [200]: $(put desafios/$U1/$U3 '{"nome":"xx","tipo":"classico","pos":518}' $T3)  U2 escreve desafio U3→U1 [401]: $(put desafios/$U1/$U3 'null' $T2)"

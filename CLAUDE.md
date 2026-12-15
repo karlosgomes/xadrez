@@ -17,8 +17,18 @@ Plataforma de xadrez para os alunos das turmas e o clube de xadrez da escola (pe
 - Endereço `#960&pos=3&l=c1b3.h7h6&pretas` (recarregar não perde a partida).
 - Tamanho: `ajustar()` põe `--lado` = maior quadrado que cabe (ecrã largo: por baixo do menu, ao lado do painel de 340 px; ao alto: largura).
 
+## Fase 2 (2026-12-15): jogo online
+- Projeto Firebase **`xadrez-esa`** (conta do utilizador, plano Spark; Realtime Database em europe-west1, `https://xadrez-esa-default-rtdb.europe-west1.firebasedatabase.app`; login anónimo ligado; regras publicadas a 2026-12-15). Mudar as regras = editar `database.rules.json`, testar nos emuladores e o utilizador cola-as na consola (Realtime Database → Rules → Publish).
+- `firebase-config.js` exporta o `firebaseConfig` (ou `null`: o bloco «Jogar online» diz que não está configurado). O Firebase (app, auth, database 13.5.1, Apache-2.0) está em `lib/firebase-libs.js` (módulo local, ~300 KB) e só se carrega com `import()` ao entrar.
+- Dados: `online/{uid}` = {nome, estado «livre»/«a jogar», desde} com `onDisconnect().remove()` (presença); `desafios/{para}/{de}` = {nome, tipo, pos} — quem aceita cria `partidas/{gid}` (cores sorteadas) e escreve `partida` no desafio, que o desafiador lê e apaga; `partidas/{gid}` = {brancas/pretas {uid, nome}, tipo, pos, jogo {n, l = "-.e2e4.e7e5"}, empate (uid de quem propõe), fim {r, txt}}.
+- Regras em `database.rules.json` (colar na consola do Firebase): só os dois jogadores leem a partida; só joga quem tem a vez (`n % 2`), `n` sobe 1 e `l` só cresce; nada depois do `fim`; `fim` escreve-se uma vez; ninguém apaga partidas. As regras do xadrez (lances legais) só se verificam no navegador.
+- Lance: mostra-se logo e grava-se com `runTransaction` (se `n` mudou entretanto, desiste e volta ao do servidor); quem faz o lance que acaba a partida escreve o `fim`; jogar recusa um empate proposto. Desistir pede confirmação (2.º clique em 4 s). Endereço `#online=<gid>`: recarregar volta à partida (mesma alcunha no `localStorage` `xadrez-alcunha` e o mesmo uid anónimo do navegador).
+- Durante a partida online: tabuleiro virado para a cor do jogador, só se mexem as suas peças, sem «Anular», bloco «Tipo de partida» escondido; PGN com as alcunhas.
+- Por fazer (falado): relógio, reclamar vitória se o outro desaparecer, limpeza das partidas antigas, ver partidas dos outros (clube).
+
 ## Testar
 `node ~/.claude/skills/testar-headless/testar.mjs --pasta ~/site/xadrez --url 'index.html#…'` (módulo ES: não funciona em `file://`). Casas para arrastar: medir `#tabuleiro` com uma ação `js`.
+- Online, sem tocar no projeto verdadeiro: emuladores do Firebase (precisam de Java; `firebase-tools` numa pasta temporária) com `testes/firebase.json` → `cd testes && firebase emulators:start --project demo-xadrez --only auth,database`; servir a pasta (`python3 -m http.server 8766`) e abrir `http://127.0.0.1:8766/?emulador` (liga aos emuladores, projeto `demo-xadrez`). `testes/dois-jogadores.mjs` (playwright-core + google-chrome) joga uma partida entre dois contextos isolados (desafio 960, lance fora de vez, roque, recarregar, empate, desistência, recusa, sair); no projeto verdadeiro: `URL0=http://localhost:8766/ node testes/dois-jogadores.mjs <pasta-das-fotos>` (deixa 2 partidas «Ana/Rui» na base de dados); `testes/regras.sh` testa as regras pela REST do emulador (instância `demo-xadrez-default-rtdb`).
 
 ## Publicação
 Repositório público `karlosgomes/xadrez` → GitHub Pages (ramo `main`, raiz). Perguntar sempre «Faço commit e push?»; depois confirmar com `curl` e lembrar Ctrl+Shift+R.
